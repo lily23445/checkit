@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowUpRight, Check, ChevronDown, FileArchive, Inbox, RotateCcw, Search, ShieldCheck, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, Check, ChevronDown, FileArchive, Inbox, RotateCcw, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { api, download } from '../lib/api'
 import { DISMISS, RULES, fmtDate, fmtDateTime, ruleName } from '../lib/format'
 import { useMode } from '../lib/auth'
@@ -247,6 +247,7 @@ function CaseDetail({ id, mlScore, onChange, onNext }) {
         {c.conflict_of_interest && <p className="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800"><AlertTriangle className="h-4 w-4" />This case involves you, so someone else has to review it.</p>}
       </div>
 
+      <CaseSummary key={id} id={id} />
       <ModelWhy items={c.ml_explanation} score={c.ml_score ?? mlScore} />
 
       {/* evidence */}
@@ -278,6 +279,32 @@ function CaseDetail({ id, mlScore, onChange, onNext }) {
 }
 
 /** "Why the model scored this": per-feature contributions, signed. Direction falls back to the sign of `effect`. */
+// Plain-language summary of the evidence below (AI wording when configured, otherwise rule-based). Wording only:
+// it never changes the flags, scores or decision.
+function CaseSummary({ id }) {
+  const [on, setOn] = useState(false)
+  const q = useQuery({ queryKey: ['case-summary', id], queryFn: () => api(`/api/cases/${id}/summary`), enabled: on, staleTime: 10 * 60 * 1000 })
+  return (
+    <div className="border-b border-zinc-100 px-6 py-3">
+      {!on ? (
+        <button type="button" onClick={() => setOn(true)} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800">
+          <Sparkles className="h-4 w-4" />Summarise this case
+        </button>
+      ) : q.isLoading ? <p className="text-sm text-zinc-500">Writing a summary of the evidence…</p>
+        : q.error ? <p className="text-sm text-rose-700">{q.error.message}</p> : (
+        <div className="space-y-2 text-[13px] leading-relaxed text-zinc-700" aria-live="polite">
+          <div className="flex items-center gap-2 text-sm font-medium text-zinc-900"><Sparkles className="h-4 w-4 text-brand-600" />Summary
+            <span className="font-normal text-zinc-400">· {q.data.source === 'ai' ? 'AI wording of the evidence below; check before acting' : 'from the rules'}</span></div>
+          <p>{q.data.summary}</p>
+          <p><span className="font-medium text-zinc-900">Next step: </span>{q.data.next_step}</p>
+          {q.data.caution && <p className="text-zinc-500"><span className="font-medium">Could be a false alarm if: </span>{q.data.caution}</p>}
+          {q.data.note && <p className="text-xs text-amber-700">{q.data.note}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ModelWhy({ items, score }) {
   if (score == null) return null
   const rows = (items || []).map(x => ({ ...x, up: x.direction ? x.direction === 'raises risk' : x.effect >= 0, mag: Math.abs(x.effect || 0) }))

@@ -113,6 +113,17 @@ def get_case(case_id: str, db: DbSession = Depends(get_db), user: User = Depends
     return d
 
 
+@router.get("/cases/{case_id}/summary")
+def case_summary(case_id: str, db: DbSession = Depends(get_db), user: User = Depends(require(*REVIEWERS))):
+    """Plain-language summary + suggested next step. Wording only: detection and scores are unchanged."""
+    from backend.services.case_summary import summarize
+    c = db.get(Case, case_id)
+    if not c or c.tenant_id != user.tenant_id:
+        raise HTTPException(404, "That case doesn't exist.")
+    d = get_case(case_id, db, user)
+    return summarize(d)
+
+
 @router.get("/cases/{case_id}/evidence-pack")
 def evidence_pack(case_id: str, db: DbSession = Depends(get_db), user: User = Depends(require(*REVIEWERS))):
     """Zip of the case: printable summary, evidence CSV, flags, audit trail and a SHA-256 manifest."""

@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_starttls: bool = True
+    # Optional LLM wording of case summaries (Groq). Empty = rule-based summary only.
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
     run_scheduler: bool = True  # sends scheduled mails; one instance is enough (a DB lock prevents doubles)
 
 

@@ -52,7 +52,7 @@ YEARS = ["SE", "TE"]
 DIVS = ["A", "B"]
 SLOTS = [(9, 0), (10, 0), (11, 0), (12, 30), (13, 30), (14, 30)]
 N_STUDENTS = 40
-N_DAYS = 22
+N_DAYS = 10  # school days of demo history (override with --days N); scenarios scale to fit
 
 
 def ll(dx_m: float, dy_m: float) -> tuple[float, float]:
@@ -137,6 +137,10 @@ def build() -> Builder:
     today = local_date(b.t_now)
     days = working_days(today, N_DAYS)
     past_days = [d for d in days if d < today]
+
+    def day_at(i: int):
+        # scenarios were designed on a 21-school-day month: map that day number onto however many days we have
+        return past_days[min(len(past_days) - 1, round(i * (len(past_days) - 1) / 20))]
 
     # ---------------------------------------------------------------- campus
     buildings = {"A": (-120, 60), "B": (40, 140), "C": (150, -30)}
@@ -304,7 +308,7 @@ def build() -> Builder:
     grp = groups[7]
     pool = [p for p in grp["students"] if not student_info[p]["hostel"] and p not in taken][:5]
     taken.update(pool)
-    batch_day = past_days[12]
+    batch_day = day_at(12)
     for v in pool[1:]:
         absent_days[v].add(batch_day)
         special[(v, batch_day)]["shared_by"] = pool[0]
@@ -374,7 +378,7 @@ def build() -> Builder:
         b.label("A10", "proxy", f"{student_info[p]['name']} marked, then left campus mid-session", [p], [d], ["C6"])
 
     # A14 behaviour shift: weak attendance, then 100% with no physical evidence
-    shift_split = past_days[10]
+    shift_split = day_at(10)
     a14 = pick(4)
     for p in a14:
         student_info[p]["rate"] = 0.4
@@ -387,13 +391,13 @@ def build() -> Builder:
 
     # A11 retroactive CSV edit
     a11 = pick(5)
-    a11_day = past_days[6]
+    a11_day = day_at(6)
     for p in a11:
         absent_days[p].add(a11_day)
     b.label("A11", "proxy", "ERP import 3 days later flips 5 absences to present", a11, [a11_day], ["I1"])
 
     # ---------------- legit look-alikes
-    outage_day = past_days[8]
+    outage_day = day_at(8)
     b.label("L3", "legit", "North Gate down 08:15–09:45 — students who used it have no entry", [], [outage_day], ["C1"])
     hostel = [p for p in all_students if student_info[p]["hostel"]]
     b.label("L4", "legit", "Hostel residents (hostel gate not wired) never have gate scans", hostel, [], ["C1"])
@@ -451,7 +455,7 @@ def build() -> Builder:
     # room changes
     rc = []
     for k in range(2):
-        d = past_days[4 + k * 7]
+        d = day_at(4 + k * 7)
         s0, _ = sess[(groups[k]["id"], d, 2)]
         old = s0["room_id"]
         new = "room_C106" if not old.startswith("room_C") else "room_A106"
@@ -617,15 +621,15 @@ def build() -> Builder:
     # data quality: revoked card still being used
     rv = R.choice(day_scholars)
     b.cards.append(dict(id=b.nid("crd"), card_id="CARD-LOST-0001", person_id=rv, valid_from=start_bind,
-                        valid_to=at_local(past_days[5], 9), revoked_reason="reported lost"))
+                        valid_to=at_local(day_at(5), 9), revoked_reason="reported lost"))
     b.errors.append(dict(tenant_id=DEFAULT_TENANT_ID, batch_id=None, source="rfid",
                          raw={"card_id": "CARD-LOST-0001", "gate_id": "gate_main"},
-                         error="Card not assigned / revoked", at=at_local(past_days[9], 8, 41)))
+                         error="Card not assigned / revoked", at=at_local(day_at(9), 8, 41)))
     return b
 
 
 def reset_db(db):
-    tables = ["seed_label", "audit_log", "suppression", "flag", "flag_case", "attendance_record", "attendance_event",
+    tables = ["passkey_credential", "calendar_event", "seed_label", "audit_log", "suppression", "flag", "flag_case", "attendance_record", "attendance_event",
               "entry_log", "leave_exception", "session_change", "qr_session", "device_binding", "device",
               "card_assignment", "enrollment", "session", "course", "room", "gate", "ingest_error", "ingest_batch",
               "app_user", "person", "tenant"]
@@ -687,4 +691,6 @@ if __name__ == "__main__":
             if n:
                 sys.exit(f"The database already holds {n} people. Seeding ERASES ALL DATA in the shared database "
                          f"and loads a fresh demo month.\nIf you really mean it, run again with --yes.")
+    if "--days" in sys.argv:
+        N_DAYS = max(5, int(sys.argv[sys.argv.index("--days") + 1]))
     main(reset="--no-reset" not in sys.argv, detect="--no-detect" not in sys.argv)
