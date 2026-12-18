@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: checkit-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /docs
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: PYTHONPATH
+        value: .
+      - key: PROCESSING_MODE
+        value: inline
+      - key: DEMO_MODE
+        value: "true"
+      - key: RUN_SCHEDULER
+        value: "true"
+      - key: TENANT_TIMEZONE
+        value: Asia/Kolkata
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: OCR_SPACE_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
