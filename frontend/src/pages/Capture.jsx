@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, Camera, Check, ClipboardList, FileQuestion, Loader2, QrCode, X } from 'lucide-react'
+import { AlertTriangle, Camera, Check, ClipboardList, FileQuestion, Loader2, QrCode, UserPlus, X } from 'lucide-react'
 import { api, deviceKey } from '../lib/api'
 import { fmtTime, L } from '../lib/format'
 import { useAuth, useMode } from '../lib/auth'
@@ -107,10 +107,25 @@ function RollCall({ session, onClose }) {
   )
 }
 
+function parseUnmatched(line, idx) {
+  const toks = line.trim().split(/\s+/).filter(Boolean)
+  const last = (toks[toks.length - 1] || '').toUpperCase()
+  let status = 'present'
+  if (['A', 'AB', 'ABS', 'ABSENT', 'X'].includes(last)) { status = 'absent'; toks.pop() }
+  else if (['P', 'PR', 'PRESENT', 'PRES', '✓', '✔', 'V'].includes(last)) { status = 'present'; toks.pop() }
+  if (toks.length > 1 && /^\d{1,3}$/.test(toks[0])) toks.shift() // drop serial number
+  const rollIdx = toks.findIndex(t => /\d{3,}/.test(t) && !/^\d{4}-\d{2}-\d{2}$/.test(t))
+  const external_id = rollIdx >= 0 ? toks.splice(rollIdx, 1)[0] : `NEW-${idx + 1}`
+  const name = toks.join(' ') || external_id
+  return { id: `new_${idx}`, external_id, name, status, include: true, line }
+}
+
 /** Register photo → OCR → teacher reviews every row → only confirmed "present" rows become marks. */
 function RegisterReview({ session, file, onClose }) {
   const [err, setErr] = useState(null)
   const [pick, setPick] = useState(null) // person_id -> 'present' | 'absent' | null
+  const [addNew, setAddNew] = useState(false)
+  const [newRows, setNewRows] = useState([])
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState(null)
   useEffect(() => { const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u) }, [file])
@@ -127,19 +142,25 @@ function RegisterReview({ session, file, onClose }) {
   })
   const res = ocr.data
   useEffect(() => {
-    if (res && !pick) setPick(Object.fromEntries([...res.rows.map(x => [x.person_id, ['present', 'absent'].includes(x.status) ? x.status : null]), ...res.missing.map(m => [m.person_id, 'absent'])]))
+    if (res && !pick) {
+      setPick(Object.fromEntries([...res.rows.map(x => [x.person_id, ['present', 'absent'].includes(x.status) ? x.status : null]), ...res.missing.map(m => [m.person_id, 'absent'])]))
+      const parsed = (res.unmatched_lines || []).filter(l => !/^(date|attendance\s+register)\b/i.test(l.trim())).map(parseUnmatched)
+      setNewRows(parsed)
+    }
   }, [res, pick])
 
   const rows = res?.rows || []
   const pk = pick || {}
   const unresolved = rows.filter(r => !pk[r.person_id]).length
-  const nPresent = Object.values(pk).filter(v => v === 'present').length
+  const newPresent = addNew ? newRows.filter(n => n.include && n.status === 'present').length : 0
+  const nPresent = Object.values(pk).filter(v => v === 'present').length + newPresent
   const save = async () => {
     setSaving(true); setErr(null)
     try {
       const out = [...rows.map(r => ({ person_id: r.person_id, status: pick[r.person_id] || 'absent', match_score: r.match_score, edited: (pick[r.person_id] || 'absent') !== r.status })),
         ...res.missing.filter(m => pick[m.person_id] === 'present').map(m => ({ person_id: m.person_id, status: 'present', match_score: 0, edited: true }))]
-      const r = await api('/api/capture/register/confirm', { method: 'POST', body: { session_id: session.id, rows: out } })
+      const new_students = addNew ? newRows.filter(n => n.include).map(({ external_id, name, status }) => ({ external_id, name, status })) : []
+      const r = await api('/api/capture/register/confirm', { method: 'POST', body: { session_id: session.id, rows: out, new_students } })
       onClose(r.created ?? nPresent)
     } catch (e) { setErr(e); setSaving(false) }
   }
@@ -201,6 +222,45 @@ function RegisterReview({ session, file, onClose }) {
                   )
                 })}
               </ul>
+              {newRows.length > 0 && (
+                <div className="border-t border-amber-200 bg-amber-50/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4 pb-2">
+                    <div>
+                      <div className="flex items-center gap-2 text-sm font-medium text-zinc-900">
+                        <UserPlus className="h-4 w-4 text-amber-600" />New / not enrolled in this class ({newRows.length})
+                      </div>
+                      <p className="text-xs text-zinc-600">These students are not in the roster — do you want to add &amp; mark them?</p>
+                    </div>
+                    <Button size="sm" variant={addNew ? 'secondary' : 'primary'} onClick={() => setAddNew(v => !v)}>
+                      {addNew ? 'Cancel adding' : 'Add & mark them'}
+                    </Button>
+                  </div>
+                  <ul className="mt-1 divide-y divide-amber-100">
+                    {newRows.map((n, idx) => (
+                      <li key={n.id} className="flex items-center gap-3 px-5 py-2.5">
+                        {addNew && (
+                          <input type="checkbox" checked={n.include}
+                            onChange={e => setNewRows(rs => rs.map((x, i) => i === idx ? { ...x, include: e.target.checked } : x))}
+                            className="h-4 w-4 rounded border-zinc-300 text-brand-600" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="text-sm font-medium text-zinc-900">{n.name}</span>{' '}
+                          <span className="text-xs text-zinc-500">{n.external_id}</span>
+                          <div className="truncate text-[11px] text-zinc-400">Read from "{n.line}"</div>
+                        </div>
+                        {addNew && n.include && (
+                          <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-xs font-semibold">
+                            {[['present', 'P', 'bg-emerald-600 text-white'], ['absent', 'A', 'bg-zinc-700 text-white']].map(([v, l, on]) => (
+                              <button key={v} onClick={() => setNewRows(rs => rs.map((x, i) => i === idx ? { ...x, status: v } : x))}
+                                className={cx('h-7 w-8 rounded-md transition', n.status === v ? on + ' shadow-sm' : 'text-zinc-500 hover:text-zinc-900')}>{l}</button>
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {res.missing.length > 0 && (
                 <div className="border-t border-zinc-200 bg-zinc-50/60">
                   <div className="flex items-center gap-2 px-5 pt-4 pb-1 text-sm font-medium text-zinc-900"><FileQuestion className="h-4 w-4 text-rose-500" />Enrolled but not found on the sheet</div>

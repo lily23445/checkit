@@ -21,6 +21,14 @@ import subprocess
 import tempfile
 from difflib import SequenceMatcher
 from pathlib import Path
+import io
+import httpx
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 
 SOURCE = "ocr"
 PS_SCRIPT = Path(__file__).with_name("winocr.ps1")
@@ -30,8 +38,61 @@ ABSENT = {"A", "AB", "ABS", "ABSENT", "X", "×", "N", "NO", "0"}
 DIGIT_FIX = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "I": "1", "l": "1", "|": "1", "i": "1",
                            "S": "5", "s": "5", "B": "8", "Z": "2", "z": "2", "G": "6", "T": "7"})
 
+def _shrink_for_ocr_space(image: bytes, max_bytes: int = 950_000) -> tuple[bytes, str]:
+    """Keep images under OCR.space's 1 MB free-tier limit using Pillow."""
+    if len(image) <= max_bytes:
+        return image, "image/jpeg"
+    from PIL import Image
 
-def engine_name() -> str | None:
+    img = Image.open(io.BytesIO(image)).convert("RGB")
+    img.thumbnail((2000, 2000))
+    for quality in (80, 68, 55):
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=quality, optimize=True)
+        data = buf.getvalue()
+        if len(data) <= max_bytes:
+            return data, "image/jpeg"
+    return data, "image/jpeg"
+
+
+def _ocr_space_words(image: bytes, suffix: str = ".jpg") -> dict:
+    """Call OCR.space API and return the exact {width, height, words} format."""
+    api_key = os.getenv("OCR_SPACE_API_KEY")
+    engine = os.getenv("OCR_SPACE_ENGINE", "2")
+    payload, mime = _shrink_for_ocr_space(image)
+    ext = ".jpg" if mime == "image/jpeg" and len(image) > 950_000 else suffix
+
+    resp = httpx.post(
+        "https://api.ocr.space/parse/image",
+        headers={"apikey": api_key},
+        files={"file": (f"register{ext}", payload, mime)},
+        data={
+            "OCREngine": engine,
+            "isOverlayRequired": "true",
+            "language": "auto",
+        },
+        timeout=45.0,
+    )
+    resp.raise_for_status()
+    data = json.loads(resp.text, strict=False)
+    if data.get("IsErroredOnProcessing"):
+        raise RuntimeError(str(data.get("ErrorMessage") or "OCR.space error"))
+
+    words: list[dict] = []
+    parsed_results = data.get("ParsedResults") or []
+    if parsed_results:
+        lines = (parsed_results[0].get("TextOverlay") or {}).get("Lines") or []
+        for line in lines:
+            for w in line.get("Words") or []:
+                words.append({
+                    "t": w.get("WordText", ""),
+                    "x": int(w.get("Left", 0)),
+                    "y": int(w.get("Top", 0)),
+                    "w": int(w.get("Width", 0)),
+                    "h": int(w.get("Height", 0)),
+                })
+    return {"width": 0, "height": 0, "words": words}
+def _local_engine_name() -> str | None:
     if os.name == "nt" and PS_SCRIPT.exists():
         return "windows"
     try:
@@ -41,24 +102,65 @@ def engine_name() -> str | None:
         return None
 
 
+def engine_name() -> str | None:
+    if os.getenv("OCR_SPACE_API_KEY"):
+        return "ocr_space"
+    return _local_engine_name()
+
+
 AVAILABLE = engine_name() is not None
+
+def _pdf_to_jpegs(pdf_bytes: bytes, max_pages: int = 3, dpi: int = 180) -> list[bytes]:
+    """Render PDF pages to JPEG bytes so both OCR.space (<1 MB) and Windows OCR can read them."""
+    import fitz  # pymupdf
+
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    pages: list[bytes] = []
+    try:
+        for i in range(min(len(doc), max_pages)):
+            pix = doc[i].get_pixmap(dpi=dpi, colorspace=fitz.csRGB, alpha=False)
+            pages.append(pix.tobytes("jpeg"))
+    finally:
+        doc.close()
+    return pages
 
 
 def ocr_words(image: bytes, suffix: str = ".jpg") -> dict:
+    if suffix.lower() == ".pdf" or image[:4] == b"%PDF":
+        all_words: list[dict] = []
+        y_offset = 0
+        for page_jpg in _pdf_to_jpegs(image):
+            res = ocr_words(page_jpg, ".jpg")
+            page_h = res.get("height") or 0
+            for w in res.get("words") or []:
+                all_words.append({**w, "y": w["y"] + y_offset})
+            max_y = max((w["y"] + w["h"] for w in (res.get("words") or [])), default=0)
+            y_offset += max(page_h, max_y) + 100
+        return {"width": 0, "height": y_offset, "words": all_words}
+
     """Return {"width", "height", "words": [{"t", "x", "y", "w", "h"}]}."""
-    eng = engine_name()
+    if os.getenv("OCR_SPACE_API_KEY"):
+        try:
+            return _ocr_space_words(image, suffix)
+        except Exception as exc:
+            print(f"[ocr_register] OCR.space failed, falling back to local OCR: {exc}")
+
+    eng = _local_engine_name()
     if eng is None:
         raise RuntimeError("No OCR engine available on this machine.")
+
     fd, path = tempfile.mkstemp(suffix=suffix)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(image)
         if eng == "windows":
-            out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(PS_SCRIPT), path],
-                                 capture_output=True, text=True, timeout=90)
+            out = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(PS_SCRIPT), path],
+                capture_output=True, text=True, timeout=90,
+            )
             if out.returncode != 0:
                 raise RuntimeError("Windows OCR failed: " + (out.stderr or out.stdout)[-400:])
-            data = json.loads(out.stdout)
+            data = json.loads(out.stdout, strict=False)
             if isinstance(data.get("words"), dict):
                 data["words"] = [data["words"]]
             return data
@@ -123,7 +225,7 @@ def _ink(image: bytes, suffix: str, rects: list[tuple]) -> list[float]:
         spec = ";".join(",".join(str(int(v)) for v in r) for r in rects)
         out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(INK_SCRIPT), path, spec],
                              capture_output=True, text=True, timeout=120)
-        vals = json.loads(out.stdout or "[]")
+        vals = json.loads(out.stdout or "[]", strict=False)
         return [float(v) for v in (vals if isinstance(vals, list) else [vals])]
     except Exception:
         return [0.0] * len(rects)

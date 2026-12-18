@@ -8,7 +8,7 @@ def login(uid): return {"Authorization": "Bearer " + c.post("/api/auth/demo-logi
 dean = login(next(u["id"] for u in staff if u["role"] == "oversight"))
 
 st = c.get("/api/ml/status", headers=dean).json()
-print("model trained:", st["trained"], "| test AP model", st["model"]["avg_precision"], "vs rules", st["rules_only"]["avg_precision"])
+print("model trained:", st.get("trained"), "| test AP model", (st.get("model") or {}).get("avg_precision"), "vs rules", (st.get("rules_only") or {}).get("avg_precision"))
 items = c.get("/api/cases?status=open&limit=5", headers=dean).json()["items"]
 for x in items: print(f"  {x['severity']:4s} risk={x['ml_score']} rules={round(x['confidence'],2)}  {x['title'][:70]}")
 d = c.get(f"/api/cases/{items[0]['id']}", headers=dean).json()

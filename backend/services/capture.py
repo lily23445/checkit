@@ -42,7 +42,7 @@ def _enrolled(db: DbSession, person_id: str, s: Session) -> bool:
     if s.course_id is None:
         return True
     return db.execute(select(Enrollment.id).where(Enrollment.person_id == person_id,
-                                                  Enrollment.course_id == s.course_id)).first() is not None
+                                                Enrollment.course_id == s.course_id)).first() is not None
 
 
 def _touch_device(db: DbSession, tenant_id: str, fp: str, kind: str, ua: str | None, owner=None):
@@ -59,12 +59,12 @@ def _touch_device(db: DbSession, tenant_id: str, fp: str, kind: str, ua: str | N
 def device_check(db: DbSession, person: Person, fp: str, cfg: dict) -> dict:
     """Device binding: one device -> one person. Returns {status, binding_action}."""
     other = db.execute(select(DeviceBinding).where(DeviceBinding.device_fp == fp,
-                                                   DeviceBinding.unbound_at.is_(None),
-                                                   DeviceBinding.person_id != person.id)).scalar()
+                                                DeviceBinding.unbound_at.is_(None),
+                                                DeviceBinding.person_id != person.id)).scalar()
     if other:
         return {"status": "device_bound_other", "bound_to": other.person_id}
     mine = db.execute(select(DeviceBinding).where(DeviceBinding.person_id == person.id,
-                                                  DeviceBinding.unbound_at.is_(None))).scalars().all()
+                                                DeviceBinding.unbound_at.is_(None))).scalars().all()
     if any(b.device_fp == fp for b in mine):
         return {"status": "ok", "binding_action": "known"}
     if not mine:
@@ -128,9 +128,9 @@ def qr_scan(db: DbSession, user: User, body: QrScanIn, ip: str | None, ua: str |
 
     accepted = status == "ok"
     ev = EventIn(person_id=person.id, session_id=s.id, ts=now(), source="qr", source_metadata=meta,
-                 device_fp=body.device_fp, accepted=accepted, reject_reason=None if accepted else status,
-                 raw_confidence=1.0 if accepted else 0.0, captured_offline=bool(body.offline_captured_at),
-                 idempotency_key=f"qr:{s.id}:{person.id}:{body.device_fp}:{window}:{status}")
+                device_fp=body.device_fp, accepted=accepted, reject_reason=None if accepted else status,
+                raw_confidence=1.0 if accepted else 0.0, captured_offline=bool(body.offline_captured_at),
+                idempotency_key=f"qr:{s.id}:{person.id}:{body.device_fp}:{window}:{status}")
     e, outcome = ingest_event(db, user.tenant_id, ev)
     return {"ok": accepted or status == "already_marked", "status": status,
             "message": MESSAGES.get(status, status), "event_id": e.id if e else None,
@@ -159,8 +159,8 @@ def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | N
         status = "already_marked"
     accepted = status == "ok"
     ev = EventIn(person_id=person.id, session_id=s.id, ts=now(), source="portal", source_metadata=meta,
-                 device_fp=body.device_fp, accepted=accepted, reject_reason=None if accepted else status,
-                 idempotency_key=f"portal:{s.id}:{person.id}:{body.device_fp}:{int(now().timestamp() // 30)}")
+                device_fp=body.device_fp, accepted=accepted, reject_reason=None if accepted else status,
+                idempotency_key=f"portal:{s.id}:{person.id}:{body.device_fp}:{int(now().timestamp() // 30)}")
     e, _ = ingest_event(db, user.tenant_id, ev)
     return {"ok": accepted, "status": status, "message": MESSAGES.get(status, status),
             "event_id": e.id if e else None}
@@ -173,8 +173,8 @@ def manual_mark(db: DbSession, user: User, body: ManualMarkIn, ip: str | None, u
     created = 0
     for pid in body.person_ids:
         ev = EventIn(person_id=pid, session_id=s.id, ts=now(), source="manual", device_fp=fp,
-                     captured_by_user=user.id, source_metadata={"ip": ip, "capturer": user.person_id},
-                     idempotency_key=f"manual:{s.id}:{pid}")
+                    captured_by_user=user.id, source_metadata={"ip": ip, "capturer": user.person_id},
+                    idempotency_key=f"manual:{s.id}:{pid}")
         _, out = ingest_event(db, user.tenant_id, ev)
         created += out == "created"
     return {"ok": True, "created": created}
