@@ -1,0 +1,22 @@
+{
+  "name": "CheckIt - email sender (Brevo)",
+  "nodes": [
+    {"id": "8d96db84-aea3-4d42-9dc2-3a41f37193e2", "name": "Email from CheckIt", "type": "n8n-nodes-base.webhook", "typeVersion": 2.3, "position": [0, 0], "webhookId": "8bc27bfb-9f6f-4cf9-9f3b-1a10bb20ec14",
+     "parameters": {"httpMethod": "POST", "path": "checkit-mail", "authentication": "headerAuth", "responseMode": "responseNode", "options": {}}},
+    {"id": "03db844e-0c75-4e09-be1e-dbc680f528b1", "name": "Build email", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [240, 0],
+     "parameters": {"mode": "runOnceForEachItem", "language": "javaScript", "jsCode": "// CheckIt posts {from, to[], subject, html, text, attachments[{filename, mime, content_base64}]}.\nconst b = $json.body || {};\nconst to = Array.isArray(b.to) ? b.to.join(', ') : (b.to || '');\nif (!to || !b.subject || !b.from) throw new Error('CheckIt email needs from, to and subject.');\nconst binary = {};\nconst keys = [];\nconst atts = b.attachments || [];\nfor (let i = 0; i < atts.length; i++) {\n  const a = atts[i];\n  const k = 'file_' + i;\n  binary[k] = await this.helpers.prepareBinaryData(Buffer.from(a.content_base64, 'base64'), a.filename, a.mime || 'application/octet-stream');\n  keys.push(k);\n}\nreturn { json: { from: b.from, to, subject: b.subject, html: b.html || '', text: b.text || '', attachment_keys: keys.join(',') }, binary };"}},
+    {"id": "9e050cdc-3d40-4d42-95f7-9021d72135b6", "name": "Send via Brevo", "type": "n8n-nodes-base.emailSend", "typeVersion": 2.1, "position": [480, 0], "onError": "continueErrorOutput",
+     "parameters": {"operation": "send", "fromEmail": "={{ $json.from }}", "toEmail": "={{ $json.to }}", "subject": "={{ $json.subject }}", "emailFormat": "both", "text": "={{ $json.text }}", "html": "={{ $json.html }}", "options": {"appendAttribution": false, "fileAttachments": "={{ $json.attachment_keys }}"}}},
+    {"id": "bb50ae93-c78e-44ea-80e2-2fadb9eb5f47", "name": "Reply: sent", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5, "position": [720, -100],
+     "parameters": {"respondWith": "json", "responseBody": "{\"ok\": true}", "options": {"responseCode": 200}}},
+    {"id": "65be69f0-d5ea-4626-9368-1b96980983f3", "name": "Reply: failed", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5, "position": [720, 100],
+     "parameters": {"respondWith": "json", "responseBody": "={{ JSON.stringify({ ok: false, error: String($json.error?.message || $json.error || 'Brevo refused the email') }) }}", "options": {"responseCode": 502}}}
+  ],
+  "connections": {
+    "Email from CheckIt": {"main": [[{"node": "Build email", "type": "main", "index": 0}]]},
+    "Build email": {"main": [[{"node": "Send via Brevo", "type": "main", "index": 0}]]},
+    "Send via Brevo": {"main": [[{"node": "Reply: sent", "type": "main", "index": 0}], [{"node": "Reply: failed", "type": "main", "index": 0}]]}
+  },
+  "settings": {"timezone": "Asia/Kolkata", "executionOrder": "v1"},
+  "pinData": {}
+}

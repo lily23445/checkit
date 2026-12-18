@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_starttls: bool = True
+    # Or hand mail to an n8n workflow (n8n/checkit-email-sender.json) that sends it, e.g. through Brevo.
+    # When set, this is used instead of SMTP_HOST. SMTP_FROM is still the sender address.
+    mail_webhook_url: str = ""
+    mail_webhook_secret: str = ""
     # Optional LLM wording of case summaries (Groq). Empty = rule-based summary only.
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
