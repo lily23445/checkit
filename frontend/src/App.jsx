@@ -19,6 +19,7 @@ import Analytics from './pages/Analytics'
 import Exceptions from './pages/Exceptions'
 import Me from './pages/Me'
 import Audit from './pages/Audit'
+import Timesheets from './pages/Timesheets'
 
 function Home() {
   const s = useAuth()
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/exceptions" element={<Exceptions />} />
         <Route path="/me" element={<Me />} />
+        <Route path="/timesheets" element={<Timesheets />} />
         <Route path="/audit" element={<Audit />} />
         <Route path="*" element={<Home />} />
       </Route>

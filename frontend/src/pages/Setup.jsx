@@ -41,7 +41,7 @@ export default function Setup() {
             <div className="flex flex-wrap items-center gap-2">Mode
               <Select value={cfg.data.tenant.mode} onChange={v => save({}, { mode: v })} options={[{ value: 'education', label: 'Education (students, classes)' }, { value: 'organization', label: 'Organization (employees, shifts)' }]} />
             </div>
-            <p className="text-xs text-zinc-500">Same engine; mode switches labels and escalation paths only.</p>
+            <p className="text-xs text-zinc-500">Same proxy-detection engine. Education uses the minimum-attendance (defaulter) rule per course; Organization uses shift timesheets: late marks, half days, overtime, loss of pay and a payroll export.</p>
             <div className="flex flex-wrap items-center gap-2">Public URL for QR codes
               <Input defaultValue={c.public_base_url || ''} placeholder={window.location.origin} onBlur={e => save({ public_base_url: e.target.value })} className="min-w-0 flex-1 basis-56" />
             </div>
@@ -75,14 +75,14 @@ export default function Setup() {
             </div>
             <div className="flex flex-wrap items-center gap-2">QR rotation (s) <Input type="number" defaultValue={c.qr_rotation_s} className="w-20" onBlur={e => save({ qr_rotation_s: Number(e.target.value) })} />
               Grace (min) <Input type="number" defaultValue={c.grace_minutes} className="w-20" onBlur={e => save({ grace_minutes: Number(e.target.value) })} /></div>
-            <div className="border-t border-zinc-100 pt-2">
+            {cfg.data.tenant.mode === 'organization' ? <ShiftPolicy w={c.workforce} save={save} /> : <div className="border-t border-zinc-100 pt-2">
               <div className="font-medium">Term and defaulter line</div>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">Minimum attendance
                 <Input type="number" min={1} max={100} defaultValue={c.min_attendance_percent} className="w-20" onBlur={e => save({ min_attendance_percent: Number(e.target.value) })} />%
                 <span className="ml-2">Term ends</span>
                 <Input type="date" defaultValue={c.term_end_date} className="w-40" onBlur={e => save({ term_end_date: e.target.value })} /></div>
               <p className="text-xs text-zinc-500">Students see what they must attend to stay above this line. Leave the date empty to assume the end of next month.</p>
-            </div>
+            </div>}
             <div className="border-t border-zinc-100 pt-2">
               <div className="font-medium">Fingerprint / face at check-in</div>
               <div className="mt-1.5"><Select value={c.passkey_mode || 'if_registered'} onChange={v => save({ passkey_mode: v })} options={[
@@ -165,6 +165,27 @@ function SimGate() {
         <li key={p.id} className="flex items-center justify-between">{p.name}
           <span className="space-x-1"><Button size="sm" variant="secondary" onClick={() => send(p.id, 'gate_main')}>Main gate</Button><Button size="sm" variant="secondary" onClick={() => send(p.id, 'gate_sports')}>Sports gate (far)</Button></span></li>))}</ul>
       {res && <p className="mt-1 break-all text-[11px] text-zinc-500">{res}</p>}
+    </div>
+  )
+}
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+function ShiftPolicy({ w, save }) {
+  const set = (k, v) => save({ workforce: { [k]: v } })
+  const num = (k, label, step = 1) => <span className="flex items-center gap-1.5">{label}<Input type="number" step={step} defaultValue={w[k]} className="w-20" onBlur={e => set(k, Number(e.target.value))} /></span>
+  return (
+    <div className="space-y-2 border-t border-zinc-100 pt-2">
+      <div className="font-medium">Shift & pay rules</div>
+      <div className="flex flex-wrap items-center gap-2">Shift
+        <Input type="time" defaultValue={w.shift_start} className="w-28" onBlur={e => set('shift_start', e.target.value)} /> to
+        <Input type="time" defaultValue={w.shift_end} className="w-28" onBlur={e => set('shift_end', e.target.value)} /></div>
+      <div className="flex flex-wrap items-center gap-3">{num('grace_minutes', 'Late after (min)')}{num('early_leave_minutes', 'Early leave (min)')}{num('late_marks_per_half_day', 'Late marks per ½-day LOP')}</div>
+      <div className="flex flex-wrap items-center gap-3">{num('full_day_hours', 'Full day (h)', 0.5)}{num('half_day_hours', 'Half day (h)', 0.5)}{num('overtime_after_hours', 'Overtime after (h)', 0.5)}</div>
+      <div className="flex flex-wrap items-center gap-2">Weekly off
+        {DAYS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><input type="checkbox" defaultChecked={w.weekly_off.includes(i)}
+          onChange={e => set('weekly_off', e.target.checked ? [...new Set([...w.weekly_off, i])].sort() : w.weekly_off.filter(x => x !== i))} />{d}</label>)}</div>
+      <div className="flex flex-wrap items-center gap-3">{num('habitual_late_alert', 'Alert at late marks')}{num('overtime_alert_hours', 'Alert at OT (h/month)')}{num('missing_punch_alert', 'Alert at missing punches')}</div>
+      <p className="text-xs text-zinc-500">Hours = first gate punch-in to last punch-out. Under the half-day hours counts as absent (loss of pay). Approved sick, casual, earned leave and comp-off are paid; WFH and client visits are on duty.</p>
     </div>
   )
 }
