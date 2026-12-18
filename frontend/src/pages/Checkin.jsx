@@ -26,10 +26,31 @@ export default function Checkin() {
   const [busy, setBusy] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [step, setStep] = useState(null)
+  const [bioUnlocked, setBioUnlocked] = useState(false)
+  const [bioError, setBioError] = useState(null)
   const done = useRef(new Set())
   const live = useQuery({ queryKey: ['live'], queryFn: () => api('/api/capture/live-sessions'), refetchInterval: 15000 })
   const pk = useQuery({ queryKey: ['passkey'], queryFn: () => api('/api/passkey'), retry: false })
   const needsPasskey = pk.data?.mode !== 'off' && pk.data?.registered_here
+
+  const unlockBiometric = async () => {
+    setBioError(null)
+    setBusy(true)
+    setStep('Verify your fingerprint or face to unlock check-in…')
+    try {
+      const r = await confirmWithPasskey()
+      if (r.error) {
+        setBioError(r.error === 'cancelled' ? 'Fingerprint verification was cancelled. Please try again.' : r.error)
+        return
+      }
+      setBioUnlocked(true)
+    } catch (e) {
+      setBioError(e.message || 'Fingerprint verification failed.')
+    } finally {
+      setBusy(false)
+      setStep(null)
+    }
+  }
 
   // Fingerprint / face confirmation, when this account has one registered. A cancelled prompt still sends the
   // attempt (the server records it and explains what to do).
@@ -99,25 +120,37 @@ export default function Checkin() {
         </div>
       )}
       <BiometricCard pk={pk} />
-      <Card title="Scan inside the app">
-        {scanning ? <Scanner onCode={(t) => { setScanning(false); const m = t.match(/[?&]c=([^&]+)/); submit(m ? decodeURIComponent(m[1]) : t) }} onCancel={() => setScanning(false)} />
-          : <Button className="w-full" size="lg" onClick={() => setScanning(true)}><ScanLine className="h-5 w-5" />Open scanner</Button>}
-        {!window.isSecureContext && <p className="mt-2 text-xs text-zinc-500">In-app camera and location need HTTPS. Your phone's camera app works everywhere.</p>}
-      </Card>
-      {live.data?.length > 0 && (
-        <Card title="Web check-in (without QR)" className="mt-4">
-          <p className="mb-3 text-xs text-zinc-500"><MapPin className="inline h-3 w-3" /> For in-person classes it opens only in the last few minutes of class and needs your phone's location on campus. Use the QR code during class.</p>
-          <ul className="space-y-3">{live.data.map(x => (
-            <li key={x.id} className="flex items-center justify-between gap-3 text-sm">
-              <span className="min-w-0">
-                <span className="block truncate">{x.title}</span>
-                <span className="text-xs text-zinc-500">{x.start}–{x.end}{x.remote_allowed ? ' · remote class' : x.portal_opens ? ` · opens ${x.portal_opens}` : ' · QR only'}</span>
-              </span>
-              {x.portal_open_now
-                ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => portal(x.id)}>Check in</Button>
-                : <Button size="sm" variant="secondary" disabled title={x.portal_opens ? `Opens at ${x.portal_opens}` : 'Use the QR code'}>{x.portal_opens ? `Opens ${x.portal_opens}` : 'QR only'}</Button>}
-            </li>))}</ul>
+      {needsPasskey && !bioUnlocked ? (
+        <Card title="Verify fingerprint to unlock">
+          <p className="mb-3 text-sm text-zinc-600">Confirm your fingerprint or face to access the QR scanner and check-in.</p>
+          {bioError && <p className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{bioError}</p>}
+          <Button className="w-full" size="lg" disabled={busy} onClick={unlockBiometric}>
+            <Fingerprint className="h-5 w-5" />Verify Fingerprint
+          </Button>
         </Card>
+      ) : (
+        <>
+          <Card title="Scan inside the app">
+            {scanning ? <Scanner onCode={(t) => { setScanning(false); const m = t.match(/[?&]c=([^&]+)/); submit(m ? decodeURIComponent(m[1]) : t) }} onCancel={() => setScanning(false)} />
+              : <Button className="w-full" size="lg" onClick={() => setScanning(true)}><ScanLine className="h-5 w-5" />Open scanner</Button>}
+            {!window.isSecureContext && <p className="mt-2 text-xs text-zinc-500">In-app camera and location need HTTPS. Your phone's camera app works everywhere.</p>}
+          </Card>
+          {live.data?.length > 0 && (
+            <Card title="Web check-in (without QR)" className="mt-4">
+              <p className="mb-3 text-xs text-zinc-500"><MapPin className="inline h-3 w-3" /> For in-person classes it opens only in the last few minutes of class and needs your phone's location on campus. Use the QR code during class.</p>
+              <ul className="space-y-3">{live.data.map(x => (
+                <li key={x.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0">
+                    <span className="block truncate">{x.title}</span>
+                    <span className="text-xs text-zinc-500">{x.start}–{x.end}{x.remote_allowed ? ' · remote class' : x.portal_opens ? ` · opens ${x.portal_opens}` : ' · QR only'}</span>
+                  </span>
+                  {x.portal_open_now
+                    ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => portal(x.id)}>Check in</Button>
+                    : <Button size="sm" variant="secondary" disabled title={x.portal_opens ? `Opens at ${x.portal_opens}` : 'Use the QR code'}>{x.portal_opens ? `Opens ${x.portal_opens}` : 'QR only'}</Button>}
+                </li>))}</ul>
+            </Card>
+          )}
+        </>
       )}
       <p className="mt-4 text-center text-[11px] text-zinc-400">This phone's ID: …{deviceKey().slice(-6)} · one registered phone per person</p>
     </div>
