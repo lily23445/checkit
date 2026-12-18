@@ -60,10 +60,30 @@ export default function Setup() {
               <Button size="sm" variant="secondary" onClick={() => run('/api/setup/trust-my-network')}>Trust the network I'm on</Button>
               <Button size="sm" variant="secondary" onClick={() => save({ campus_cidrs: c.campus_cidrs.slice(0, 4) })}>Reset networks</Button>
             </div>
-            <div>Campus geofence: {c.campus.lat.toFixed(4)}, {c.campus.lng.toFixed(4)} · radius {c.campus.radius_m} m</div>
-            <Button size="sm" variant="secondary" onClick={useMyLocation}>Use this device's location as campus</Button>
-            <div className="flex items-center gap-2">QR rotation (s) <Input type="number" defaultValue={c.qr_rotation_s} className="w-20" onBlur={e => save({ qr_rotation_s: Number(e.target.value) })} />
+            {cfg.data.campus_is_demo && (
+              <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
+                <div className="font-medium">Campus location is still the demo location</div>
+                <p className="mt-0.5 text-xs">Every "checked in far away" distance is measured from it, so real students get flagged as kilometres away and web check-in refuses them. Open this page on a phone at your campus and press the button below.</p>
+              </div>
+            )}
+            <div>Campus geofence: {c.campus.lat.toFixed(4)}, {c.campus.lng.toFixed(4)} · <a className="text-brand-600 hover:underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${c.campus.lat}&mlon=${c.campus.lng}#map=16/${c.campus.lat}/${c.campus.lng}`}>see on map</a></div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant={cfg.data.campus_is_demo ? 'primary' : 'secondary'} onClick={useMyLocation}>Use this device's location as campus</Button>
+              <span className="flex items-center gap-2">Radius (m) <Input type="number" min={50} defaultValue={c.campus.radius_m} className="w-24" onBlur={e => save({ campus: { ...c.campus, radius_m: Number(e.target.value) } })} /></span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">QR rotation (s) <Input type="number" defaultValue={c.qr_rotation_s} className="w-20" onBlur={e => save({ qr_rotation_s: Number(e.target.value) })} />
               Grace (min) <Input type="number" defaultValue={c.grace_minutes} className="w-20" onBlur={e => save({ grace_minutes: Number(e.target.value) })} /></div>
+            <div className="border-t border-zinc-100 pt-2">
+              <div className="font-medium">Web check-in (without QR)</div>
+              <p className="text-xs text-zinc-500">For in-person classes. Remote classes are always open for the whole class.</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">Opens in the last
+                <Input type="number" min={0} defaultValue={c.portal_window_minutes} className="w-20" onBlur={e => save({ portal_window_minutes: Number(e.target.value) })} />
+                minutes of class <span className="text-xs text-zinc-500">(0 = QR only)</span></div>
+              <label className="mt-1.5 flex items-center gap-2">
+                <input type="checkbox" defaultChecked={c.portal_require_location} onChange={e => save({ portal_require_location: e.target.checked })} />
+                Require the phone's location inside the campus radius
+              </label>
+            </div>
           </div>
         </Card>
         <Card title="Detection rules">

@@ -178,9 +178,16 @@ def live_sessions(db: DbSession = Depends(get_db), user: User = Depends(current_
     stmt = select(Session).where(Session.status != "cancelled", Session.end_ts >= t)
     if user.person_id and user.role == "subject":
         stmt = stmt.join(Enrollment, Enrollment.course_id == Session.course_id).where(Enrollment.person_id == user.person_id)
+    from backend.core.tenancy import tenant_config
+    from backend.services.capture import portal_window
+    cfg = tenant_config(db, user.tenant_id)
     out = []
     for s in db.execute(stmt.order_by(Session.start_ts).limit(10)).scalars():
         if s.status == "live" or s.start_ts.timestamp() - 15 * 60 <= t.timestamp():
+            win = portal_window(s, cfg)
             out.append({"id": s.id, "title": s.title, "start": local(s.start_ts).strftime("%H:%M"),
-                        "end": local(s.end_ts).strftime("%H:%M"), "status": s.status, "remote_allowed": s.remote_allowed})
+                        "end": local(s.end_ts).strftime("%H:%M"), "status": s.status, "remote_allowed": s.remote_allowed,
+                        "portal_opens": local(win[0]).strftime("%H:%M") if win else None,
+                        "portal_open_now": bool(win and win[0] <= t <= win[1]),
+                        "needs_location": not s.remote_allowed and cfg.get("portal_require_location", True)})
     return out

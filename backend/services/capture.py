@@ -26,11 +26,33 @@ MESSAGES = {
     "device_bound_other": "This device is registered to another person. The attempt has been recorded.",
     "already_marked": "You are already marked for this session.",
     "no_person": "Your account is not linked to a person record.",
+    "portal_off": "Web check-in is turned off for in-person classes.",
+    "portal_not_open_yet": "Web check-in is not open yet.",
+    "portal_closed": "Web check-in for this class has closed.",
+    "location_required": "Your location is needed to check in from the web.",
+    "outside_campus": "You are not on campus.",
 }
 
 
+def campus_is_demo_default(cfg: dict) -> bool:
+    """True while the campus point is still the shipped demo location (distances are then meaningless)."""
+    from backend.core.config import DEFAULT_TENANT_CONFIG
+    d, c = DEFAULT_TENANT_CONFIG["campus"], cfg.get("campus", {})
+    return abs(c.get("lat", 0) - d["lat"]) < 1e-6 and abs(c.get("lng", 0) - d["lng"]) < 1e-6
+
+
+def portal_window(s: Session, cfg: dict):
+    """(opens, closes) for web check-in, or None when web check-in is off for this class."""
+    if s.remote_allowed:
+        return s.start_ts - timedelta(minutes=cfg["early_minutes"]), s.end_ts
+    n = int(cfg.get("portal_window_minutes", 10) or 0)
+    if n <= 0:
+        return None
+    return s.end_ts - timedelta(minutes=n), s.end_ts
+
+
 def explain(status: str, s: Session | None = None, cfg: dict | None = None, code_age_s: float | None = None,
-            rotation_s: int | None = None) -> dict:
+            rotation_s: int | None = None, extra: dict | None = None) -> dict:
     """Plain-language reason and next step for every check-in outcome, shown on the student's phone."""
     from backend.core.timeutil import fmt_local
     title = s.title if s else "this class"
@@ -61,10 +83,41 @@ def explain(status: str, s: Session | None = None, cfg: dict | None = None, code
                                "Use your own phone. If you share or swapped phones, ask your teacher or admin to reset it."),
         "no_person": ("Your sign-in account is not linked to a student or employee record, so there is no one to mark.",
                       "Ask your administrator to link your account."),
+        **_portal_reasons(status, s, cfg or {}, extra or {}),
     }.get(status)
     if not e:
         return {"reason": status.replace("_", " ").capitalize() + ".", "next_step": "Ask your teacher for help."}
     return {"reason": e[0], "next_step": e[1]}
+
+
+def _portal_reasons(status: str, s: Session | None, cfg: dict, extra: dict) -> dict:
+    from backend.core.timeutil import fmt_local
+    if not status.startswith(("portal_", "location_", "outside_")):
+        return {}
+    title = s.title if s else "this class"
+    n = cfg.get("portal_window_minutes", 10)
+    opens = fmt_local(extra["opens"], with_date=False) if extra.get("opens") else None
+    closes = fmt_local(extra["closes"], with_date=False) if extra.get("closes") else None
+    dist = extra.get("distance_m")
+    far = (f"{dist / 1000:.1f} km" if dist and dist >= 1000 else f"{dist} m") if dist is not None else None
+    return {
+        "portal_off": ("Your institution only accepts attendance for in-person classes from the QR code on the classroom screen.",
+                       "Scan the QR code your teacher shows."),
+        "portal_not_open_yet": (f"Web check-in for {title} only opens in the last {n} minutes of class, at {opens}, "
+                                "so it can't be used to mark attendance and leave.",
+                                f"Scan the QR code on the screen now, or check in here after {opens}."),
+        "portal_closed": (f"Web check-in for {title} was open until {closes}.",
+                          "Ask your teacher to mark you if you were in class."),
+        "location_required": ("Web check-in for in-person classes needs your phone's location to confirm you are on campus, "
+                              "and this phone did not share it." + ("" if extra.get("secure") else
+                              " Location only works when the app is opened over https://."),
+                              "Allow location for this site and try again, or scan the QR code on the screen."),
+        "outside_campus": (f"Your phone's location is {far} from the campus"
+                           + (f" (accuracy ±{round(extra['accuracy'])} m)" if extra.get("accuracy") else "") + ". "
+                           "The attempt has been recorded.",
+                           "Check in from the classroom. If you are on campus, tell your teacher: the campus location "
+                           "in Settings may be wrong."),
+    }
 
 
 def _session_open(s: Session, cfg: dict) -> bool:
@@ -183,11 +236,28 @@ def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | N
         return {"ok": False, "status": "no_person", "message": MESSAGES["no_person"], **explain("no_person")}
     person = db.get(Person, user.person_id)
     s = db.get(Session, body.session_id)
-    if s is None or not _session_open(s, cfg):
+    if s is None or s.status == "cancelled":
         return {"ok": False, "status": "session_closed", "message": MESSAGES["session_closed"], **explain("session_closed", s, cfg)}
     meta = {**_network_meta(ip, body.geo, cfg), "ua": ua}
     _touch_device(db, user.tenant_id, body.device_fp, "subject_phone", ua)
-    status = "ok" if _enrolled(db, person.id, s) else "not_enrolled"
+    win = portal_window(s, cfg)
+    extra = {"opens": win[0] if win else None, "closes": win[1] if win else None,
+             "distance_m": meta.get("geo_distance_m"), "accuracy": (body.geo.accuracy if body.geo else None),
+             "secure": body.secure_context}
+    t = now()
+    if win is None:
+        status = "portal_off"
+    elif t < win[0]:
+        status = "portal_not_open_yet"
+    elif t > win[1]:
+        status = "portal_closed"
+    else:
+        status = "ok" if _enrolled(db, person.id, s) else "not_enrolled"
+    if status == "ok" and not s.remote_allowed and cfg.get("portal_require_location", True):
+        if not meta.get("geo_usable"):
+            status = "location_required"
+        elif meta.get("inside_geofence") is False:
+            status = "outside_campus"
     if status == "ok":
         dc = device_check(db, person, body.device_fp, cfg)
         meta["binding"] = dc
@@ -202,7 +272,7 @@ def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | N
                  idempotency_key=f"portal:{s.id}:{person.id}:{body.device_fp}:{int(now().timestamp() // 30)}")
     e, _ = ingest_event(db, user.tenant_id, ev)
     return {"ok": accepted, "status": status, "message": MESSAGES.get(status, status),
-            "event_id": e.id if e else None, **explain(status, s, cfg)}
+            "event_id": e.id if e else None, **explain(status, s, cfg, extra=extra)}
 
 
 def manual_mark(db: DbSession, user: User, body: ManualMarkIn, ip: str | None, ua: str | None) -> dict:

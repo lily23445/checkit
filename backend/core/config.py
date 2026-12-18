@@ -33,6 +33,10 @@ DEFAULT_TENANT_CONFIG: dict = {
     "campus_cidrs": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8"],
     "public_base_url": "",
     "grace_minutes": 10,
+    # Web (portal) check-in for in-person classes: open only in the last N minutes of the class (0 = off),
+    # and only from a phone whose location is inside the campus area. Remote classes are exempt.
+    "portal_window_minutes": 10,
+    "portal_require_location": True,
     "early_minutes": 15,
     "qr_rotation_s": 20,
     "clock_tolerance_s": 90,
