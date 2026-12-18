@@ -33,7 +33,7 @@ def json_has(col, value: str):
     """JSON array column contains a string value."""
     from backend.core.db import engine
     if engine.dialect.name == "postgresql":
-        return col.contains([value])
+        return cast(col, JSONB).contains([value])
     return cast(col, String).like(f'%"{value}"%')
 
 
