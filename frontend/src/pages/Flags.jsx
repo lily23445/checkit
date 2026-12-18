@@ -7,7 +7,7 @@ import { DISMISS, RULES, fmtDate, fmtDateTime, ruleName } from '../lib/format'
 import { useMode } from '../lib/auth'
 import { L } from '../lib/format'
 import Timeline from '../components/Timeline'
-import { Avatar, Badge, Button, Card, ConfBar, Empty, ErrorBox, Input, PageHeader, Segmented, Select, SevBadge, SevDot, Spinner, StatusBadge, cx } from '../components/ui'
+import { Avatar, Badge, Button, Card, ConfBar, Empty, ErrorBox, Input, PageHeader, RiskChip, Segmented, Select, SevBadge, SevDot, Spinner, StatusBadge, cx } from '../components/ui'
 
 export default function Flags() {
   const [sp] = useSearchParams()
@@ -101,8 +101,9 @@ export default function Flags() {
                         </div>
                         <div className="mt-0.5 truncate text-[13px] font-medium text-zinc-700">{ruleName(c.rules[0])}{c.rules.length > 1 && <span className="font-normal text-zinc-400"> · +{c.rules.length - 1} more signal{c.rules.length > 2 ? 's' : ''}</span>}</div>
                         <div className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-zinc-500">{c.headline}</div>
-                        {(c.assigned_role === 'oversight' || c.stale) && (
-                          <div className="mt-1.5 flex gap-1.5">
+                        {(c.ml_score != null || c.assigned_role === 'oversight' || c.stale) && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <RiskChip v={c.ml_score} />
                             {c.assigned_role === 'oversight' && <Badge tone="violet">About staff · {L(mode, 'oversight')}</Badge>}
                             {c.stale && <Badge tone="blue">New evidence arrived</Badge>}
                           </div>
@@ -117,7 +118,7 @@ export default function Flags() {
           </div>
 
           {/* detail */}
-          <div className="min-w-0">{sel ? <CaseDetail id={sel} onChange={refresh} onNext={() => idx < items.length - 1 && setSel(items[idx + 1].id)} /> : <Card><Empty icon={Inbox}>Select a case to see its evidence.</Empty></Card>}</div>
+          <div className="min-w-0">{sel ? <CaseDetail id={sel} mlScore={items[idx]?.ml_score} onChange={refresh} onNext={() => idx < items.length - 1 && setSel(items[idx + 1].id)} /> : <Card><Empty icon={Inbox}>Select a case to see its evidence.</Empty></Card>}</div>
         </div>
       )}
     </div>
@@ -206,7 +207,7 @@ function Signal({ f, sessions, onAction, conflict }) {
   )
 }
 
-function CaseDetail({ id, onChange, onNext }) {
+function CaseDetail({ id, mlScore, onChange, onNext }) {
   const qc = useQueryClient()
   const mode = useMode()
   const [dismissing, setDismissing] = useState(false)
@@ -228,6 +229,7 @@ function CaseDetail({ id, onChange, onNext }) {
         <div className="flex flex-wrap items-center gap-2">
           <SevBadge s={c.severity} />
           {c.status !== 'open' && <StatusBadge s={c.status} />}
+          <RiskChip v={c.ml_score ?? mlScore} />
           <span className="text-xs text-zinc-400">{c.day ? fmtDate(c.day) : 'Pattern across several weeks'} · {c.flag_count} signal{c.flag_count > 1 ? 's' : ''} · {Math.round(c.confidence * 100)}% combined confidence</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -242,6 +244,8 @@ function CaseDetail({ id, onChange, onNext }) {
         {c.assigned_role === 'oversight' && <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-800">This case is about a staff member, so it goes to the {L(mode, 'oversight')} and not their own department.</p>}
         {c.conflict_of_interest && <p className="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800"><AlertTriangle className="h-4 w-4" />This case involves you, so someone else has to review it.</p>}
       </div>
+
+      <ModelWhy items={c.ml_explanation} score={c.ml_score ?? mlScore} />
 
       {/* evidence */}
       <div className="divide-y divide-zinc-100 px-6 py-5">
@@ -268,6 +272,34 @@ function CaseDetail({ id, onChange, onNext }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** "Why the model scored this": per-feature contributions, signed. Direction falls back to the sign of `effect`. */
+function ModelWhy({ items, score }) {
+  if (score == null) return null
+  const rows = (items || []).map(x => ({ ...x, up: x.direction ? x.direction === 'raises risk' : x.effect >= 0, mag: Math.abs(x.effect || 0) }))
+    .sort((a, b) => b.mag - a.mag).slice(0, 6)
+  const max = Math.max(...rows.map(r => r.mag), 1e-9)
+  const fmtVal = v => typeof v !== 'number' ? String(v) : Number.isInteger(v) ? v : Math.round(v * 100) / 100
+  return (
+    <details className="group border-b border-zinc-100 px-6 py-3" open={rows.length > 0}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-zinc-900">
+        <ChevronDown className="h-4 w-4 text-zinc-400 transition group-open:rotate-180" />Why the model scored this
+        <span className="font-normal text-zinc-400">· trained on past reviewer decisions</span>
+      </summary>
+      {rows.length ? (
+        <ul className="mt-3 space-y-2 pb-1">
+          {rows.map((r, i) => (
+            <li key={i} className="grid grid-cols-[minmax(0,1fr)_140px_72px] items-center gap-3 text-[13px]">
+              <span className="truncate text-zinc-700">{r.label}{r.value != null && <span className="text-zinc-400"> = {fmtVal(r.value)}</span>}</span>
+              <span className="h-1.5 rounded-full bg-zinc-100"><span className={cx('block h-1.5 rounded-full', r.up ? 'bg-rose-500' : 'bg-emerald-500')} style={{ width: `${Math.max(6, (r.mag / max) * 100)}%` }} /></span>
+              <span className={cx('text-right text-xs font-medium', r.up ? 'text-rose-600' : 'text-emerald-600')}>{r.up ? 'raises risk' : 'lowers risk'}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-2 pb-1 text-[13px] text-zinc-500">No single factor stood out; the score comes from the overall pattern of signals in this case.</p>}
+    </details>
   )
 }
 

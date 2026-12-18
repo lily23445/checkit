@@ -161,6 +161,11 @@ def refresh_cases(db: DbSession, case_ids, persons: dict | None = None):
         case.title = f"{who} — {head}" + (f" (+{len(rules) - 1} more signal{'s' if len(rules) > 2 else ''})" if len(rules) > 1 else "")
         case.updated_at = max(f.updated_at or f.created_at for f in fls)
     db.flush()
+    try:
+        from backend.detection import risk_model
+        risk_model.score_cases(db, list(db.execute(select(Case).where(Case.id.in_(list(case_ids)))).scalars()))
+    except Exception as exc:  # the model is an add-on: never block detection
+        print("risk model scoring skipped:", exc)
 
 
 def evaluate_day(db: DbSession, tenant_id: str, day: date, mode: str = "full",

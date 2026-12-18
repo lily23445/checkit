@@ -8,3 +8,4 @@ ml/artifacts/*.pkl
 checkit.db*
 *.db-journal
 .claude/
+ml/artifacts/*.joblib

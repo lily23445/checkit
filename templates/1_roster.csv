@@ -1,0 +1,6 @@
+person_id,name,department,role,group_id,residence,card_id,email
+T-CS-01,Prof. Meera Iyer,CS,teacher,,day,,meera.iyer@college.edu
+T-CS-02,Prof. Rahul Desai,CS,teacher,,day,,rahul.desai@college.edu
+2025CSA001,Riya Sharma,CS,student,CS-FE-A,day,CARD-10001,2025csa001@college.edu
+2025CSA002,Arjun Mehta,CS,student,CS-FE-A,hostel,CARD-10002,2025csa002@college.edu
+2025CSA003,Sana Khan,CS,student,CS-FE-A,day,CARD-10003,

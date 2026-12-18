@@ -60,7 +60,8 @@ def list_cases(status: str = "open", severity: str | None = None, rule: str | No
     if q:
         stmt = stmt.where(Case.title.ilike(f"%{q}%"))
     total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar()
-    rows = db.execute(stmt.order_by(Case.severity_rank.desc(), Case.confidence.desc(), Case.updated_at.desc())
+    order = [Case.severity_rank.desc(), Case.ml_score.desc().nulls_last(), Case.confidence.desc(), Case.updated_at.desc()]
+    rows = db.execute(stmt.order_by(*order)
                       .limit(limit).offset(offset)).scalars().all()
     flags = {}
     for f in db.execute(select(Flag).where(Flag.case_id.in_([c.id for c in rows] or ["-"]))).scalars():
@@ -104,6 +105,11 @@ def get_case(case_id: str, db: DbSession = Depends(get_db), user: User = Depends
     sids = {f.session_id for f in flags if f.session_id}
     d["sessions"] = {s.id: {"start_ts": s.start_ts.isoformat(), "end_ts": s.end_ts.isoformat(), "title": s.title}
                      for s in db.execute(select(Session).where(Session.id.in_(sids or ["-"]))).scalars()}
+    try:
+        from backend.detection import risk_model
+        d["ml_explanation"] = risk_model.explain(db, c)
+    except Exception:
+        d["ml_explanation"] = []
     return d
 
 

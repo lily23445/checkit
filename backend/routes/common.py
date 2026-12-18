@@ -45,7 +45,7 @@ def flag_out(f: Flag) -> dict:
 
 def case_out(c: Case, persons: dict | None = None, flags: list | None = None) -> dict:
     d = {"id": c.id, "title": c.title, "person_ids": c.person_ids, "day": c.day, "severity": c.max_severity,
-         "confidence": c.confidence, "flag_count": c.flag_count, "status": c.status,
+         "confidence": c.confidence, "ml_score": c.ml_score, "flag_count": c.flag_count, "status": c.status,
          "assigned_role": c.assigned_role, "department": c.department, "pattern_key": c.pattern_key,
          "created_at": iso(c.created_at), "updated_at": iso(c.updated_at)}
     if persons is not None:

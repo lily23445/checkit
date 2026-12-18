@@ -151,3 +151,12 @@ export function Table({ head, children, className }) {
     </div>
   )
 }
+
+/** Trained-model risk (0–1). Shown as a compact chip; colour follows the same severity scale as ConfBar. */
+export function RiskChip({ v, className }) {
+  if (v == null) return null
+  const w = Math.round(v * 100)
+  const t = w >= 80 ? 'bg-rose-50 text-rose-700 ring-rose-200' : w >= 50 ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-zinc-100 text-zinc-600 ring-zinc-200'
+  return <span title="Risk score from the model trained on past reviewer decisions" className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap tabular-nums ring-1 ring-inset', t, className)}><Sparkle />AI risk {w}%</span>
+}
+const Sparkle = () => <svg viewBox="0 0 16 16" className="h-3 w-3" fill="currentColor" aria-hidden><path d="M8 0l1.8 5.2L15 7l-5.2 1.8L8 14l-1.8-5.2L1 7l5.2-1.8z" /></svg>

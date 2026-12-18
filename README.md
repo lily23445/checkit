@@ -61,8 +61,37 @@ The database is SQLite (`checkit.db`) by default. For PostgreSQL, set `DATABASE_
 Measured on the seeded data: **37/39 planted proxy scenarios caught**, and 13 of 14 legitimate look-alikes produced no false alarm (one friend pair trips the buddy rule).
 Core rules (shared device, impossible travel, overlap, teacher inflation, relay, buddy, geofence) have 83–100% precision.
 
+## Trained model and register OCR
+
+**Case-risk model** (`backend/detection/risk_model.py`): a gradient-boosted classifier trained on every case.
+- **Features:** which signals fired and how strongly, number of people, the person's flag history and attendance rate, the share of weak evidence that day, gate entries and hostel status.
+- **Labels:** the planted ground truth, plus every reviewer decision (confirm = proxy, dismiss = fine). Reviewer decisions get 3× weight, so the model adapts to each institution.
+- **Evaluation:** tested on people it never saw during training, against the rules alone. On the demo data it reaches 0.999 average precision versus 0.60–0.78 for the rules alone.
+- **Why it beats the rules:** it separates the 81 "no gate entry" cases that are real proxies from the 81 that are students who walked in behind someone, which rules alone cannot do.
+- **Caveat:** these scores are optimistic. Synthetic proxies are cleaner than real ones, and real numbers will come from reviewer decisions.
+- **In the app:** it orders the review queue (`ml_score`) and explains each score (`ml_explanation`). It never changes attendance or closes a case.
+- **Retraining:** run `POST /api/ml/train` (Admin or Dean); `GET /api/ml/status` shows the metrics. The seed script trains it automatically.
+
+**Register OCR** (`backend/adapters/ocr_register.py`) uses Windows' built-in OCR engine, so it needs no download or cloud call. RapidOCR is used instead if it's installed.
+1. The teacher uploads a photo with `POST /api/capture/register/upload?session_id=…`.
+2. Table rows are rebuilt from the word positions.
+3. Each row is matched to an enrolled student by roll number, with OCR mistakes repaired (O→0, I→1 and similar), or by name.
+4. The mark is read as P or A. If it can't be read, the ink in the cell is measured and the row is shown as "unclear" for the teacher to decide.
+5. It never guesses "present".
+6. The teacher reviews the preview and confirms with `POST /api/capture/register/confirm`. Confirmed rows become `ocr` events, and a weak match raises the low-identity-confidence signal.
+7. The photo is deleted as soon as it has been read.
+
+On `templates/sample_register.png` (40 students: 32 P, 7 A, one row missing, one roll number written `0O4`):
+- every roll number was matched, including `0O4`
+- all 32 P marks were read correctly, and nobody was wrongly marked present
+- all 7 A marks were flagged for the teacher to check
+- the missing row was reported
+- it took 1.3 s
+
+Run `python tools/test_ml_ocr.py http://127.0.0.1:8000 <session_id>` to check both features end to end.
+
 ## Roadmap (slides)
-OCR register + Siamese signature verification · face add-on with liveness (consent-gated) · BLE proximity / mid-session re-scan · ERP/LMS connectors · multi-tenant SaaS · native app.
+Handwriting model for register marks + Siamese signature verification · face add-on with liveness (consent-gated) · BLE proximity / mid-session re-scan · ERP/LMS connectors · multi-tenant SaaS · native app.
 
 ## Privacy defaults
 No raw photos are stored, and register images are discarded. Face events require recorded consent, plus guardian consent for minors (DPDP Act 2023). UTC storage with tenant-timezone display. Reviewer actions are the only mutations to a flag's status, and every one is audit-logged.

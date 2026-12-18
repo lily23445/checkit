@@ -112,17 +112,62 @@ def manual(body: ManualMarkIn, request: Request, db: DbSession = Depends(get_db)
     return res
 
 
+def _roster(db, s: Session) -> list[dict]:
+    from backend.models import Person
+    rows = db.execute(select(Person).join(Enrollment, Enrollment.person_id == Person.id)
+                      .where(Enrollment.course_id == s.course_id)).scalars()
+    return [{"person_id": p.id, "external_id": p.external_id, "name": p.name} for p in rows]
+
+
 @router.post("/register/upload")
 async def register_upload(session_id: str, file: UploadFile = File(...), db: DbSession = Depends(get_db),
                           user: User = Depends(require("capturer"))):
-    """Roadmap: OCR + signature verification. The photo is not kept (privacy default); we record the attempt."""
-    size = len(await file.read())
-    audit.record(db, tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name, action="register.upload",
-                 target_type="session", target_id=session_id, after={"bytes": size, "filename": file.filename},
-                 note="OCR pipeline not enabled in this build; image discarded.")
+    """OCR a photo of the paper register and return a preview for the teacher. Nothing is saved yet;
+    the photo itself is deleted as soon as it has been read."""
+    from backend.adapters import ocr_register
+    s = _own_session(db, user, session_id)
+    data = await file.read()
+    if not ocr_register.AVAILABLE:
+        return {"ok": False, "status": "ocr_not_available", "message": "No OCR engine on this server."}
+    suffix = "." + (file.filename or "x.jpg").rsplit(".", 1)[-1].lower()[:5]
+    try:
+        res = ocr_register.parse(data, _roster(db, s), suffix=suffix)
+    except Exception as exc:
+        raise HTTPException(422, f"Could not read the photo: {exc}")
+    audit.record(db, tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name, action="register.ocr",
+                 target_type="session", target_id=session_id, after=res["summary"],
+                 note=f"engine={res['engine']}; image discarded after reading")
     db.commit()
-    return {"ok": False, "status": "ocr_not_enabled",
-            "message": "Register OCR + signature verification is on the roadmap. Use QR or manual roll call."}
+    return {"ok": True, "session_id": session_id, "session_title": s.title, **res}
+
+
+@router.post("/register/confirm")
+def register_confirm(body: dict, db: DbSession = Depends(get_db), user: User = Depends(require("capturer"))):
+    """Teacher-checked register rows -> attendance events (source=ocr). Body:
+    {"session_id": str, "rows": [{"person_id": str, "status": "present"|"absent", "match_score": float}]}"""
+    from backend.schemas import EventIn
+    from backend.services.ingest import ingest_event
+    s = _own_session(db, user, body.get("session_id", ""))
+    enrolled = {r["person_id"] for r in _roster(db, s)}
+    created = 0
+    for r in body.get("rows", []):
+        if r.get("status") != "present" or r.get("person_id") not in enrolled:
+            continue
+        ev = EventIn(person_id=r["person_id"], session_id=s.id, ts=now(), source="ocr",
+                     raw_confidence=float(r.get("match_score") or 1.0), captured_by_user=user.id,
+                     device_fp=f"capturer-{user.id}",
+                     source_metadata={"capturer": user.person_id, "edited_by_teacher": bool(r.get("edited"))},
+                     idempotency_key=f"ocr:{s.id}:{r['person_id']}")
+        _, out = ingest_event(db, user.tenant_id, ev)
+        created += out == "created"
+    db.flush()
+    evs = list(db.execute(select(AttendanceEvent).where(AttendanceEvent.session_id == s.id, AttendanceEvent.source == "ocr",
+                                                        AttendanceEvent.processed_at.is_(None))).scalars())
+    after_ingest(db, user.tenant_id, evs)
+    audit.record(db, tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name, action="register.confirm",
+                 target_type="session", target_id=s.id, after={"present_rows": created})
+    db.commit()
+    return {"ok": True, "created": created}
 
 
 @router.get("/live-sessions")

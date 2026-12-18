@@ -669,6 +669,9 @@ def main(reset: bool = True, detect: bool = True):
             res = ml.run_nightly(db, DEFAULT_TENANT_ID, days[0], days[-1])
             db.commit()
             print(f"ml done in {time.time() - t0:.1f}s: {res}")
+            from backend.detection import risk_model
+            risk_model.train(db)
+            print(f"risk model trained in {time.time() - t0:.1f}s")
             from sqlalchemy import update
             db.execute(update(AttendanceEvent).where(AttendanceEvent.processed_at.is_(None)).values(processed_at=now()))
             db.commit()

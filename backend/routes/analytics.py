@@ -178,3 +178,36 @@ def buddy_pairs(days: int = 35, db: DbSession = Depends(get_db), user: User = De
         Person.id.in_({x for e in g["edges"] for x in (e["a"], e["b"])} or {"-"}))).scalars()}
     g["nodes"] = [{"id": p.id, "name": p.name, "group": p.group_id} for p in persons.values()]
     return g
+
+
+# ---------------------------------------------------------------- trained case-risk model
+_train_state = {"running": False, "error": None}
+
+
+@router.get("/ml/status")
+def ml_status(user: User = Depends(require(*REVIEWERS))):
+    from backend.detection import risk_model
+    return {**risk_model.status(), "training": _train_state["running"], "last_error": _train_state["error"]}
+
+
+@router.post("/ml/train")
+def ml_train(user: User = Depends(require("admin", "oversight"))):
+    """Retrain on ground truth + every reviewer decision so far, then re-score all cases (runs in background)."""
+    import threading
+    from backend.core.db import SessionLocal
+    from backend.detection import risk_model
+    if _train_state["running"]:
+        return {"started": False, "reason": "already training"}
+
+    def job():
+        _train_state.update(running=True, error=None)
+        db = SessionLocal()
+        try:
+            risk_model.train(db)
+        except Exception as exc:
+            _train_state["error"] = str(exc)
+        finally:
+            db.close()
+            _train_state["running"] = False
+    threading.Thread(target=job, daemon=True).start()
+    return {"started": True}

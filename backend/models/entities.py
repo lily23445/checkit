@@ -237,6 +237,7 @@ class Case(Base):
     max_severity: Mapped[str] = mapped_column(String(10), default="low")
     severity_rank: Mapped[int] = mapped_column(Integer, default=1, index=True)
     confidence: Mapped[float] = mapped_column(Float, default=0)
+    ml_score: Mapped[float | None] = mapped_column(Float, nullable=True)  # trained case-risk model
     flag_count: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(20), default="open", index=True)
     assigned_role: Mapped[str] = mapped_column(String(20), default="reviewer")
