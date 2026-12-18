@@ -51,6 +51,12 @@ def _overall(db, a, b, department):
 
 
 def build_month(db: DbSession, tenant_id: str, year: int, month: int, department: str | None = None) -> dict:
+    from backend.core.tenant_filter import tenant_scope
+    with tenant_scope(db, tenant_id):  # scheduled sends run with no signed-in user: never mix tenants
+        return _build_month(db, tenant_id, year, month, department)
+
+
+def _build_month(db: DbSession, tenant_id: str, year: int, month: int, department: str | None = None) -> dict:
     cfg = tenant_config(db, tenant_id)
     line = float(cfg.get("min_attendance_percent", 75))
     first, last = month_bounds(year, month)
@@ -353,6 +359,11 @@ def render_text(m: dict, dashboard_url: str = "") -> str:
     return "\n".join(lines)
 
 
+def attachment_name(m: dict, dep: str | None = None) -> str:
+    base = "payroll_" if m.get("org") else f"below_{int(m['threshold'])}pct_"
+    return f"{base}{m['month']}{'_' + dep if dep else ''}.csv"
+
+
 def defaulters_csv(m: dict) -> bytes:
     buf = io.StringIO()
     if m.get("org"):  # companies get the payroll sheet instead of a defaulter list
@@ -383,7 +394,7 @@ def send_monthly(db: DbSession, tenant_id: str, year: int, month: int, recipient
         subject = f"Attendance wrap-up · {dep + ' · ' if dep else ''}{m['month_label']}"
         try:
             mailer.send(emails, subject, render_html(m, url), render_text(m, url),
-                        [(("payroll_" if m.get("org") else f"below_{int(m['threshold'])}pct_") + f"{m['month']}{'_' + dep if dep else ''}.csv",
+                        [(attachment_name(m, dep),
                           defaulters_csv(m), "text/csv")])
             ok, err = True, None
         except Exception as e:  # noqa: BLE001 — report every failure back to the caller

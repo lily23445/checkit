@@ -64,7 +64,7 @@ def _monthly_mails(db, tenant_id, y, m, recipients, url, key):
         out.append({"key": f"{key}|{dep or 'all'}", "kind": "monthly", "to": emails,
                     "subject": f"Attendance wrap-up · {dep + ' · ' if dep else ''}{rep['month_label']}",
                     "html": M.render_html(rep, url), "text": M.render_text(rep, url),
-                    "attachments": [_att(f"below_{int(rep['threshold'])}pct_{rep['month']}{'_' + dep if dep else ''}.csv",
+                    "attachments": [_att(M.attachment_name(rep, dep),
                                          M.defaulters_csv(rep), "text/csv")]})
     return out
 

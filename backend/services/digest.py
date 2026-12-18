@@ -22,6 +22,12 @@ ATTENDED = ("present", "late", "disputed")
 
 
 def build_digest(db: DbSession, tenant_id: str, day: date) -> dict:
+    from backend.core.tenant_filter import tenant_scope
+    with tenant_scope(db, tenant_id):  # scheduled sends run with no signed-in user: never mix tenants
+        return _build_digest(db, tenant_id, day)
+
+
+def _build_digest(db: DbSession, tenant_id: str, day: date) -> dict:
     a, b = day_bounds_utc(day)
     st = dict(db.execute(select(AttendanceRecord.status, func.count()).join(Session, Session.id == AttendanceRecord.session_id)
                          .where(Session.tenant_id == tenant_id, Session.start_ts >= a, Session.start_ts < b)
