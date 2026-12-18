@@ -17,6 +17,11 @@ export default function Login() {
   const next = params.get('next')
   const [q, setQ] = useState('')
   const [err, setErr] = useState(null)
+  const [notice] = useState(() => {
+    const r = sessionStorage.getItem('checkit.signinReason')
+    sessionStorage.removeItem('checkit.signinReason')
+    return r || (next?.startsWith('/checkin') ? 'Sign in to mark your attendance. Codes change every few seconds, so if it has expired by then, just scan the screen again.' : null)
+  })
   const [open, setOpen] = useState(next?.startsWith('/checkin') ? 'subject' : null)
   const [showEmail, setShowEmail] = useState(false)
   const [email, setEmail] = useState('')
@@ -59,7 +64,10 @@ export default function Login() {
         <div className="mx-auto w-full max-w-xl">
           <h1 className="text-2xl font-semibold tracking-tight">Choose how you want to explore</h1>
           <p className="mt-1 text-sm text-zinc-500">No password needed for the demo. You can switch roles at any time.</p>
-          <div className="mt-6"><ErrorBox error={err} /></div>
+          <div className="mt-6">
+            {notice && <div role="status" className="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">{notice}</div>}
+            {!showEmail && <ErrorBox error={err} />}
+          </div>
 
           <div className="space-y-2.5">
             {ROLES.map(r => {
@@ -107,6 +115,7 @@ export default function Login() {
               <form onSubmit={login} className="space-y-3">
                 <Input placeholder="you@institution.edu" value={email} onChange={e => setEmail(e.target.value)} className="h-10 w-full" />
                 <Input placeholder="Password" type="password" value={pw} onChange={e => setPw(e.target.value)} className="h-10 w-full" />
+                <div role="alert"><ErrorBox error={err} /></div>
                 <Button size="lg" variant="dark" className="w-full">Sign in</Button>
               </form>
             )}

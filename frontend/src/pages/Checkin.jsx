@@ -40,7 +40,7 @@ export default function Checkin() {
         const q = JSON.parse(localStorage.getItem(QKEY) || '[]')
         q.push({ code, at: new Date().toISOString() }); localStorage.setItem(QKEY, JSON.stringify(q))
         setResult({ ok: false, status: 'offline', message: 'No connection. Your scan is saved on this phone and will be sent automatically.' })
-      } else setResult({ ok: false, status: 'error', message: e.message })
+      } else setResult({ ok: false, status: 'error', message: 'Check-in failed', reason: e.message, next_step: 'Try scanning again. If it keeps failing, show this message to your teacher.' })
     } finally { setBusy(false); params.delete('c'); setParams(params, { replace: true }) }
   }
 
@@ -62,7 +62,7 @@ export default function Checkin() {
     setBusy(true)
     const geo = await getGeo()
     try { setResult(await api('/api/capture/portal/checkin', { method: 'POST', body: { session_id: sid, device_fp: deviceKey(), geo } })) }
-    catch (e) { setResult({ ok: false, message: e.message }) } finally { setBusy(false) }
+    catch (e) { setResult({ ok: false, message: 'Check-in failed', reason: e.message, next_step: 'Try again, or scan the QR code instead.' }) } finally { setBusy(false) }
   }
 
   return (
@@ -75,6 +75,12 @@ export default function Checkin() {
           <div className="mt-2 text-lg font-semibold">{result.message}</div>
           {result.session?.title && <div className="text-sm">{result.session.title}</div>}
           {result.marked_at && result.ok && <div className="text-sm">{fmtTime(result.marked_at)}</div>}
+          {!result.ok && (result.reason || result.next_step) && (
+            <div className="mt-4 space-y-2 rounded-xl bg-white/70 p-3 text-left text-sm">
+              {result.reason && <p><span className="font-semibold">Why: </span>{result.reason}</p>}
+              {result.next_step && <p><span className="font-semibold">What to do: </span>{result.next_step}</p>}
+            </div>
+          )}
         </div>
       )}
       <Card title="Scan inside the app">

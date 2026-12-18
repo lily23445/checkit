@@ -31,9 +31,16 @@ def _session_payload(db, u: User) -> dict:
 
 @router.post("/login")
 def login(body: LoginIn, db: DbSession = Depends(get_db)):
-    u = db.execute(select(User).where(User.email == body.email.strip().lower())).scalar()
-    if not u or not verify_password(body.password, u.password_hash):
-        raise HTTPException(401, "Wrong email or password")
+    email = body.email.strip().lower()
+    if not email or not body.password:
+        raise HTTPException(422, "Enter both your email and your password.")
+    u = db.execute(select(User).where(User.email == email)).scalar()
+    if not u:
+        raise HTTPException(401, f"No account uses {email}. Check the spelling, or ask your teacher or "
+                                 "administrator to create your account.")
+    if not verify_password(body.password, u.password_hash):
+        raise HTTPException(401, "That password is not correct for this account. Passwords are case-sensitive; "
+                                 "if you were given a temporary password, copy it exactly.")
     return _session_payload(db, u)
 
 

@@ -33,15 +33,15 @@ export default function Setup() {
       <PageHeader title="Setup" sub="Timetable, roster, sources, thresholds. Everything here is audit-logged." />
       <ErrorBox error={err} />
       {msg && <div className="mb-3 break-all rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800">{msg}</div>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card title="Institution">
           <div className="space-y-2 text-sm">
-            <div className="flex items-center gap-2">Mode
+            <div className="flex flex-wrap items-center gap-2">Mode
               <Select value={cfg.data.tenant.mode} onChange={v => save({}, { mode: v })} options={[{ value: 'education', label: 'Education (students, classes)' }, { value: 'organization', label: 'Organization (employees, shifts)' }]} />
             </div>
             <p className="text-xs text-zinc-500">Same engine; mode switches labels and escalation paths only.</p>
-            <div className="flex items-center gap-2">Public URL for QR codes
-              <Input defaultValue={c.public_base_url || ''} placeholder={window.location.origin} onBlur={e => save({ public_base_url: e.target.value })} className="flex-1" />
+            <div className="flex flex-wrap items-center gap-2">Public URL for QR codes
+              <Input defaultValue={c.public_base_url || ''} placeholder={window.location.origin} onBlur={e => save({ public_base_url: e.target.value })} className="min-w-0 flex-1 basis-56" />
             </div>
             <p className="text-xs text-zinc-500">Set this to your HTTPS tunnel or LAN address (e.g. http://192.168.1.20:5173) so phones can open the check-in link.</p>
           </div>
@@ -107,7 +107,7 @@ function UploadRow({ label, hint, onFile }) {
         <span className="font-medium">{label}</span><span className="text-xs text-zinc-500">choose CSV</span>
         <input type="file" accept=".csv,text/csv" className="hidden" onChange={e => e.target.files[0] && onFile(e.target.files[0])} />
       </label>
-      <div className="mt-0.5 font-mono text-[10px] text-zinc-400">{hint}</div>
+      <div className="mt-0.5 font-mono text-[10px] break-all text-zinc-400">{hint}</div>
     </div>
   )
 }

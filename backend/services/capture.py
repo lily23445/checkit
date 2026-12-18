@@ -29,6 +29,44 @@ MESSAGES = {
 }
 
 
+def explain(status: str, s: Session | None = None, cfg: dict | None = None, code_age_s: float | None = None,
+            rotation_s: int | None = None) -> dict:
+    """Plain-language reason and next step for every check-in outcome, shown on the student's phone."""
+    from backend.core.timeutil import fmt_local
+    title = s.title if s else "this class"
+    early = (cfg or {}).get("early_minutes", 15)
+    window = (f" Check-in for {title} was open from {early} min before {fmt_local(s.start_ts, with_date=False)} "
+              f"until {fmt_local(s.end_ts, with_date=False)}.") if s else ""
+    age = f" The code you scanned was {round(code_age_s)} s old" if code_age_s is not None else ""
+    rot = f"; the screen shows a new code every {rotation_s} s." if rotation_s else "."
+    e = {
+        "ok": ("You're marked present.", "Nothing else to do."),
+        "already_marked": ("You were already marked present for this class, so this scan was not counted twice.",
+                           "Nothing else to do."),
+        "invalid_code": ("What you scanned is not a CheckIt attendance code, or it belongs to a class that no longer exists.",
+                         "Scan the QR code shown on the classroom screen right now."),
+        "invalid_signature": ("The code failed CheckIt's security check: it was not produced by the classroom screen "
+                              "(for example it was edited or typed by hand). The attempt has been recorded.",
+                              "Scan the live code on the classroom screen. If you think this is a mistake, tell your teacher."),
+        "expired": ("Codes are only valid for a few seconds so they can't be shared over chat." + age + rot,
+                    "Scan the code that is on the screen now, straight from the classroom."),
+        "future": ("The code looks like it is from the future, which usually means this phone's clock is wrong.",
+                   "Turn on automatic date & time in your phone settings, then scan again."),
+        "session_closed": ("Attendance for this class is not open right now." + window,
+                           "If you are in class and the teacher is still taking attendance, ask them to restart the QR."),
+        "not_enrolled": (f"You are not on the class list for {title}.",
+                         "If this is your class, ask your teacher to add you to it."),
+        "device_bound_other": ("This phone is registered to another person. Each person checks in from their own phone, "
+                               "so marking someone else from it is blocked. The attempt has been recorded.",
+                               "Use your own phone. If you share or swapped phones, ask your teacher or admin to reset it."),
+        "no_person": ("Your sign-in account is not linked to a student or employee record, so there is no one to mark.",
+                      "Ask your administrator to link your account."),
+    }.get(status)
+    if not e:
+        return {"reason": status.replace("_", " ").capitalize() + ".", "next_step": "Ask your teacher for help."}
+    return {"reason": e[0], "next_step": e[1]}
+
+
 def _session_open(s: Session, cfg: dict) -> bool:
     t = now()
     if s.status == "cancelled":
@@ -92,16 +130,16 @@ def _network_meta(ip: str | None, geo, cfg: dict) -> dict:
 def qr_scan(db: DbSession, user: User, body: QrScanIn, ip: str | None, ua: str | None) -> dict:
     cfg = tenant_config(db, user.tenant_id)
     if not user.person_id:
-        return {"ok": False, "status": "no_person", "message": MESSAGES["no_person"]}
+        return {"ok": False, "status": "no_person", "message": MESSAGES["no_person"], **explain("no_person")}
     person = db.get(Person, user.person_id)
     parsed = qr.parse(body.code)
     if not parsed:
-        return {"ok": False, "status": "invalid_code", "message": MESSAGES["invalid_code"]}
+        return {"ok": False, "status": "invalid_code", "message": MESSAGES["invalid_code"], **explain("invalid_code")}
     sid, window, sig = parsed
     q = db.get(QrSession, sid)
     s = db.get(Session, sid)
     if q is None or s is None:
-        return {"ok": False, "status": "invalid_code", "message": MESSAGES["invalid_code"]}
+        return {"ok": False, "status": "invalid_code", "message": MESSAGES["invalid_code"], **explain("invalid_code")}
 
     v = qr.verify(q, window, sig)
     meta = {**_network_meta(ip, body.geo, cfg), "ua": ua, "window": window,
@@ -134,6 +172,7 @@ def qr_scan(db: DbSession, user: User, body: QrScanIn, ip: str | None, ua: str |
     e, outcome = ingest_event(db, user.tenant_id, ev)
     return {"ok": accepted or status == "already_marked", "status": status,
             "message": MESSAGES.get(status, status), "event_id": e.id if e else None,
+            **explain(status, s, cfg, v["code_age_s"], q.rotation_s),
             "session": {"id": s.id, "title": s.title}, "marked_at": e.ts.isoformat() if e else None,
             "duplicate": outcome == "duplicate"}
 
@@ -141,11 +180,11 @@ def qr_scan(db: DbSession, user: User, body: QrScanIn, ip: str | None, ua: str |
 def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | None, ua: str | None) -> dict:
     cfg = tenant_config(db, user.tenant_id)
     if not user.person_id:
-        return {"ok": False, "status": "no_person", "message": MESSAGES["no_person"]}
+        return {"ok": False, "status": "no_person", "message": MESSAGES["no_person"], **explain("no_person")}
     person = db.get(Person, user.person_id)
     s = db.get(Session, body.session_id)
     if s is None or not _session_open(s, cfg):
-        return {"ok": False, "status": "session_closed", "message": MESSAGES["session_closed"]}
+        return {"ok": False, "status": "session_closed", "message": MESSAGES["session_closed"], **explain("session_closed", s, cfg)}
     meta = {**_network_meta(ip, body.geo, cfg), "ua": ua}
     _touch_device(db, user.tenant_id, body.device_fp, "subject_phone", ua)
     status = "ok" if _enrolled(db, person.id, s) else "not_enrolled"
@@ -163,7 +202,7 @@ def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | N
                  idempotency_key=f"portal:{s.id}:{person.id}:{body.device_fp}:{int(now().timestamp() // 30)}")
     e, _ = ingest_event(db, user.tenant_id, ev)
     return {"ok": accepted, "status": status, "message": MESSAGES.get(status, status),
-            "event_id": e.id if e else None}
+            "event_id": e.id if e else None, **explain(status, s, cfg)}
 
 
 def manual_mark(db: DbSession, user: User, body: ManualMarkIn, ip: str | None, ua: str | None) -> dict:

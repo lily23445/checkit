@@ -33,7 +33,34 @@ const SECTIONS = [
   ] },
 ]
 
+/** Copy each table's column headers onto its cells (data-label), so the phone CSS can show them as labelled cards. */
+function useTableLabels() {
+  useEffect(() => {
+    let raf = 0
+    const run = () => {
+      raf = 0
+      document.querySelectorAll('main table').forEach(t => {
+        const heads = [...t.querySelectorAll('thead th')].map(th => th.innerText.trim())
+        if (!heads.length) return
+        t.querySelectorAll('tbody tr').forEach(tr => {
+          let i = 0
+          for (const td of tr.children) {
+            const l = heads[i] || ''
+            if (td.dataset.label !== l) td.dataset.label = l
+            i += td.colSpan || 1
+          }
+        })
+      })
+    }
+    const mo = new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(run) })
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true })
+    run()
+    return () => { mo.disconnect(); cancelAnimationFrame(raf) }
+  }, [])
+}
+
 export default function Layout() {
+  useTableLabels()
   const s = useAuth()
   const mode = useMode()
   const nav = useNavigate()

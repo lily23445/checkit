@@ -47,6 +47,29 @@ input[type=checkbox], input[type=radio] { accent-color: var(--color-brand-600); 
   section table a:hover { color: var(--color-brand-700); text-decoration: none; }
 }
 
+/* Phones: every data table with a header becomes a list of labelled cards (labels set by Layout's useTableLabels) */
+@media (max-width: 639px) {
+  main table:has(thead):not(.keep-table) thead { display: none; }
+  main table:has(thead):not(.keep-table),
+  main table:has(thead):not(.keep-table) tbody,
+  main table:has(thead):not(.keep-table) tr { display: block; width: 100%; }
+  main table:has(thead):not(.keep-table) tbody tr { padding: 0.75rem 1rem; border-top: 1px solid var(--color-zinc-100); }
+  main table:has(thead):not(.keep-table) tbody tr:first-child { border-top: 0; }
+  main table:has(thead):not(.keep-table) td {
+    display: block; width: 100%;
+    padding: 0.2rem 0 !important; border: 0 !important; text-align: right; min-width: 0; overflow-wrap: anywhere;
+  }
+  main table:has(thead):not(.keep-table) td::before {
+    content: attr(data-label); float: left; margin-right: 0.75rem; text-align: left; padding-top: 0.15rem;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-zinc-400);
+  }
+  main table:has(thead):not(.keep-table) td:first-child { font-size: 0.95rem; }
+  main table:has(thead):not(.keep-table) td:first-child::before,
+  main table:has(thead):not(.keep-table) td[data-label=""]::before { display: none; }
+  main table:has(thead):not(.keep-table) td:first-child { text-align: left; }
+  section > div:has(> table:has(thead):not(.keep-table)) { overflow-x: visible; }
+}
+
 .scroll-thin { scrollbar-width: thin; scrollbar-color: #d4d4d8 transparent; }
 
 @media print {

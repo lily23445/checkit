@@ -16,15 +16,35 @@ export async function api(path, { method = 'GET', body, form, raw } = {}) {
   if (form) payload = form
   else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
   const res = await fetch(path, { method, headers, body: payload })
-  if (res.status === 401 && s) { setSession(null) }
+  if (res.status === 401 && s && !path.startsWith('/api/auth/')) {
+    sessionStorage.setItem('checkit.signinReason', 'You were signed out because your session expired or is no longer valid. Sign in again to continue.')
+    setSession(null)
+  }
   if (raw) return res
   const text = await res.text()
   const data = text ? (() => { try { return JSON.parse(text) } catch { return text } })() : null
   if (!res.ok) {
-    const msg = (data && data.detail) ? (typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)) : `HTTP ${res.status}`
+    const msg = describeError(res.status, data)
     throw new Error(msg)
   }
   return data
+}
+
+const FIELD = { email: 'Email', password: 'Password', name: 'Name', external_id: 'ID', code: 'Code', device_fp: 'Device' }
+
+/** Turn any API error body into one readable sentence. */
+function describeError(status, data) {
+  const d = data?.detail
+  if (typeof d === 'string') return d
+  if (Array.isArray(d) && d.length) {
+    return d.map(x => {
+      const f = FIELD[x.loc?.[x.loc.length - 1]] || x.loc?.[x.loc.length - 1]
+      return f ? `${f}: ${String(x.msg).replace(/^Value error, /, '').toLowerCase()}` : x.msg
+    }).join('. ')
+  }
+  if (status >= 500) return 'Something went wrong on the server. Please try again in a moment.'
+  if (status === 404) return 'Not found.'
+  return `Request failed (HTTP ${status}).`
 }
 
 export async function download(path, filename) {

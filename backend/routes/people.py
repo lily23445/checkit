@@ -138,3 +138,99 @@ def groups(db: DbSession = Depends(get_db), user: User = Depends(current_user)):
     rows = db.execute(select(Person.group_id, Person.department, func.count()).where(Person.role == "student")
                       .group_by(Person.group_id, Person.department).order_by(Person.group_id)).all()
     return [{"group_id": g, "department": d, "students": n} for g, d, n in rows if g]
+
+
+# ---------------------------------------------------------------- add a user (admin, faculty)
+
+APP_ROLES = {  # app role -> person role stored on the Person record
+    "subject": "student", "capturer": "teacher", "reviewer": "staff", "oversight": "staff", "admin": "staff",
+}
+
+
+class NewUserIn(BaseModel):
+    name: str
+    external_id: str  # roll number / employee ID
+    email: str
+    role: str = "subject"
+    department: str | None = None
+    group_id: str | None = None
+    residence: str = "day"
+    password: str | None = None  # blank -> a temporary password is generated and shown once
+    course_ids: list[str] = []
+
+
+def _my_course_ids(db, user: User) -> set[str]:
+    if not user.person_id:
+        return set()
+    return {c for (c,) in db.execute(select(Session.course_id).where(
+        Session.capturer_id == user.person_id, Session.course_id.is_not(None)).distinct())}
+
+
+@router.get("/people/new-options")
+def new_user_options(db: DbSession = Depends(get_db), user: User = Depends(require("capturer"))):
+    """What the add-user form may offer this user: faculty add students to their own classes only."""
+    if user.role == "admin":
+        courses = db.execute(select(Course).order_by(Course.code)).scalars().all()
+        roles = list(APP_ROLES)
+    else:
+        ids = _my_course_ids(db, user)
+        courses = db.execute(select(Course).where(Course.id.in_(ids)).order_by(Course.code)).scalars().all() if ids else []
+        roles = ["subject"]
+    groups = sorted({g for (g,) in db.execute(select(Person.group_id).where(Person.group_id.is_not(None)).distinct())})
+    depts = sorted({d for (d,) in db.execute(select(Person.department).where(Person.department.is_not(None)).distinct())})
+    return {"roles": roles, "departments": depts, "groups": groups,
+            "default_department": user.department,
+            "courses": [{"id": c.id, "code": c.code, "name": c.name, "group_id": c.group_id} for c in courses]}
+
+
+@router.post("/people")
+def create_user(body: NewUserIn, db: DbSession = Depends(get_db), user: User = Depends(require("capturer"))):
+    import re
+    import secrets
+
+    from backend.core.security import hash_password
+    from backend.models import Enrollment
+    from backend.models.entities import new_id
+
+    name, ext, email = body.name.strip(), body.external_id.strip(), body.email.strip().lower()
+    if not name or not ext:
+        raise HTTPException(422, "Name and ID are required.")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(422, "Enter a valid email address.")
+    if body.role not in APP_ROLES:
+        raise HTTPException(422, f"Unknown role '{body.role}'.")
+    if user.role != "admin" and body.role != "subject":
+        raise HTTPException(403, "Faculty can add students only. Ask an administrator to add staff accounts.")
+    if body.password and len(body.password) < 8:
+        raise HTTPException(422, "Password must be at least 8 characters.")
+    if db.execute(select(User.id).where(User.email == email)).first():
+        raise HTTPException(409, f"An account with the email {email} already exists.")
+    if db.execute(select(Person.id).where(Person.tenant_id == user.tenant_id, Person.external_id == ext)).first():
+        raise HTTPException(409, f"Someone with the ID {ext} already exists.")
+    courses = set(body.course_ids)
+    if user.role != "admin":
+        not_mine = courses - _my_course_ids(db, user)
+        if not_mine:
+            raise HTTPException(403, "You can only enrol students in classes you teach.")
+    dept = (body.department or user.department or "").strip() or None
+
+    p = Person(id=new_id("per"), tenant_id=user.tenant_id, external_id=ext, name=name, role=APP_ROLES[body.role],
+               department=dept, group_id=(body.group_id or "").strip() or None,
+               residence=body.residence if body.residence in ("day", "hostel") else "day")
+    db.add(p)
+    db.flush()
+    temp = None
+    pw = body.password
+    if not pw:
+        temp = pw = secrets.token_urlsafe(9)
+    u = User(id=new_id("usr"), tenant_id=user.tenant_id, person_id=p.id, email=email, name=name, role=body.role,
+             department=dept, password_hash=hash_password(pw))
+    db.add(u)
+    for cid in courses:
+        db.add(Enrollment(person_id=p.id, course_id=cid))
+    audit.record(db, tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name, action="person.create",
+                 target_type="person", target_id=p.id,
+                 after={"name": name, "external_id": ext, "email": email, "role": body.role, "courses": sorted(courses)})
+    db.commit()
+    return {"person": person_out(p), "user": {"id": u.id, "email": email, "role": u.role},
+            "temporary_password": temp, "enrolled_in": len(courses)}
