@@ -55,6 +55,7 @@ function AddPerson({ onClose }) {
   const o = opts.data
   const dept = f.department || o?.default_department || ''
   const isStudent = f.role === 'subject'
+  const showResidence = isStudent && mode !== 'organization'  // day scholar / hostel is a college idea
   const toggleCourse = id => setF({ ...f, course_ids: f.course_ids.includes(id) ? f.course_ids.filter(x => x !== id) : [...f.course_ids, id] })
 
   const submit = async e => {
@@ -63,7 +64,7 @@ function AddPerson({ onClose }) {
     try {
       const r = await api('/api/people', { method: 'POST', body: {
         ...f, department: f.role === 'admin' ? null : dept || null,
-        group_id: isStudent ? f.group_id || null : null, residence: isStudent ? f.residence : null,
+        group_id: isStudent ? f.group_id || null : null, residence: showResidence ? f.residence : null,
         password: f.password || null,
       } })
       setDone(r)
@@ -111,11 +112,11 @@ function AddPerson({ onClose }) {
               <Field label="Role"><Select value={f.role} onChange={set('role')} className="w-full" options={o.roles.map(r => ({ value: r, label: ROLE_LABEL(mode)[r] || r }))} /></Field>
             )}
             {f.role !== 'admin' && (
-              <div className={`grid gap-3 ${isStudent ? 'sm:grid-cols-3' : 'sm:grid-cols-1'}`}>
+              <div className={`grid gap-3 ${showResidence ? 'sm:grid-cols-3' : isStudent ? 'sm:grid-cols-2' : 'sm:grid-cols-1'}`}>
                 <Field label="Department"><Select value={dept} onChange={set('department')} className="w-full" options={[{ value: '', label: '—' }, ...o.departments.map(x => ({ value: x, label: x }))]} /></Field>
                 {isStudent && <>
                   <Field label={mode === 'organization' ? 'Team' : 'Division'}><Select value={f.group_id} onChange={set('group_id')} className="w-full" options={[{ value: '', label: '—' }, ...o.groups.filter(g => !dept || g.startsWith(dept)).map(x => ({ value: x, label: x }))]} /></Field>
-                  <Field label="Residence"><Select value={f.residence} onChange={set('residence')} className="w-full" options={[{ value: 'day', label: 'Day scholar' }, { value: 'hostel', label: 'Hostel' }]} /></Field>
+                  {showResidence && <Field label="Residence"><Select value={f.residence} onChange={set('residence')} className="w-full" options={[{ value: 'day', label: 'Day scholar' }, { value: 'hostel', label: 'Hostel' }]} /></Field>}
                 </>}
               </div>
             )}
