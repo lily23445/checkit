@@ -36,8 +36,8 @@ def resolve_person(db: DbSession, tenant_id: str, *, person_id=None, external_id
             return p
     if card_id:
         at = at or now()
-        ca = db.execute(select(CardAssignment).where(
-            CardAssignment.card_id == card_id,
+        ca = db.execute(select(CardAssignment).join(Person, Person.id == CardAssignment.person_id).where(
+            Person.tenant_id == tenant_id, CardAssignment.card_id == card_id,
             or_(CardAssignment.valid_from.is_(None), CardAssignment.valid_from <= at),
             or_(CardAssignment.valid_to.is_(None), CardAssignment.valid_to > at),
         )).scalar()

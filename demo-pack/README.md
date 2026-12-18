@@ -152,4 +152,5 @@ All demo passwords are `demo1234`. This is a test value set by `DEMO_PASSWORD` i
 | Gate scans: `401 Bad signature` | `WEBHOOK_KEY_RFID` in `.env` must match the server's |
 | Gate scans counted as `error` | The gate IDs don't exist: the institution wasn't seeded. The college uses `gate_main` / `gate_north` / `gate_sports`; the company uses `gate_omain` / `gate_onorth` / `gate_osports` |
 | A session shows "no room" | The room name must match an existing room exactly (`A-101` … `C-106` exist in both institutions) |
+| Nearly everyone flagged "No gate entry" and every teacher flagged T1 | The backend is running code from before 19 Dec. Pull, restart it, and load again: older versions dated each roster card "valid from now", so yesterday's scans found no card holder |
 | Flags missing right after loading | Detection runs in the background. Wait a minute and refresh, or press **Re-run detection (today + ML)** in Settings & sources |

@@ -59,7 +59,9 @@ async def upload_roster(file: UploadFile = File(...), db: DbSession = Depends(ge
             if r.get("card_id"):
                 if not db.execute(select(CardAssignment).where(CardAssignment.card_id == r["card_id"].strip(),
                                                                CardAssignment.person_id == p.id)).scalar():
-                    db.add(CardAssignment(card_id=r["card_id"].strip(), person_id=p.id, valid_from=now()))
+                    # no start date: the roster states who holds the card, and gate history for that card
+                    # (often imported afterwards) must still find its holder
+                    db.add(CardAssignment(card_id=r["card_id"].strip(), person_id=p.id, valid_from=None))
             email = (r.get("email") or f"{ext.lower()}@demo.local").strip().lower()
             if not db.execute(select(User).where(User.email == email)).scalar():
                 db.add(User(id=new_id("usr"), tenant_id=user.tenant_id, person_id=p.id, email=email, name=p.name,
