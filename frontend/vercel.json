@@ -1,7 +1,7 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://checkit-api.onrender.com/api/:path*" },
-    { "source": "/webhooks/:path*", "destination": "https://checkit-api.onrender.com/webhooks/:path*" },
+    { "source": "/api/:path*", "destination": "https://checkit-api-k0t7.onrender.com/api/:path*" },
+    { "source": "/webhooks/:path*", "destination": "https://checkit-api-k0t7.onrender.com/webhooks/:path*" },
     { "source": "/((?!api/|webhooks/|assets/).*)", "destination": "/index.html" }
   ]
 }
