@@ -26,7 +26,8 @@ export default function Checkin() {
   const [busy, setBusy] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [step, setStep] = useState(null)
-  const [bioUnlocked, setBioUnlocked] = useState(false)
+  const [bioPasskey, setBioPasskey] = useState(null)
+  const bioUnlocked = Boolean(bioPasskey)
   const [bioError, setBioError] = useState(null)
   const done = useRef(new Set())
   const live = useQuery({ queryKey: ['live'], queryFn: () => api('/api/capture/live-sessions'), refetchInterval: 15000 })
@@ -43,7 +44,7 @@ export default function Checkin() {
         setBioError(r.error === 'cancelled' ? 'Fingerprint verification was cancelled. Please try again.' : r.error)
         return
       }
-      setBioUnlocked(true)
+      setBioPasskey(r)
     } catch (e) {
       setBioError(e.message || 'Fingerprint verification failed.')
     } finally {
@@ -52,15 +53,10 @@ export default function Checkin() {
     }
   }
 
-  // Fingerprint / face confirmation, when this account has one registered. A cancelled prompt still sends the
-  // attempt (the server records it and explains what to do).
+  // Reuse the fingerprint assertion captured when unlocking check-in (no second prompt).
   const withPasskey = async () => {
     if (!needsPasskey) return {}
-    setStep('Confirm with your fingerprint or face…')
-    try {
-      const r = await confirmWithPasskey()
-      return r.error ? {} : { passkey: r }
-    } catch { return {} } finally { setStep(null) }
+    return bioPasskey ? { passkey: bioPasskey } : {}
   }
 
   const submit = async (code) => {
