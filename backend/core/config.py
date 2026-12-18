@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///./checkit.db"
+    # keep small for hosted poolers (Supabase free tier allows ~15 session-mode clients)
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
     redis_url: str = "redis://localhost:6380/0"
     secret_key: str = "change-me-demo-secret-key-at-least-32-chars"
     processing_mode: str = "inline"  # inline | celery

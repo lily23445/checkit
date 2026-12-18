@@ -9,3 +9,4 @@ checkit.db*
 *.db-journal
 .claude/
 ml/artifacts/*.joblib
+.env.*.bak

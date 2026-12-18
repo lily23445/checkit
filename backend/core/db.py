@@ -5,7 +5,8 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from backend.core.config import get_settings
 
-_url = get_settings().database_url
+_settings = get_settings()
+_url = _settings.database_url
 if _url.startswith("sqlite"):
     engine = create_engine(_url, connect_args={"check_same_thread": False, "timeout": 30})
 
@@ -16,7 +17,8 @@ if _url.startswith("sqlite"):
         cur.execute("PRAGMA synchronous=NORMAL")
         cur.close()
 else:
-    engine = create_engine(_url, pool_pre_ping=True, pool_size=10, max_overflow=20)
+    engine = create_engine(_url, pool_pre_ping=True, pool_recycle=300,
+                           pool_size=_settings.db_pool_size, max_overflow=_settings.db_max_overflow)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

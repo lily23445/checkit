@@ -13,7 +13,7 @@ from backend.models import (
     AttendanceEvent, AttendanceRecord, Course, Enrollment, Flag, Person, QrSession, Room, Session, SessionChange,
     User, new_id,
 )
-from backend.routes.common import flag_out, iso, session_out
+from backend.routes.common import flag_out, iso, prefetch_session_refs, session_out
 from backend.schemas import AdhocSessionIn, SessionChangeIn
 
 router = APIRouter(prefix="/api", tags=["sessions"])
@@ -40,6 +40,7 @@ def list_sessions(day: str | None = None, mine: bool = False, group_id: str | No
             Flag.session_id.in_([s.id for s in sessions]), Flag.status == "open").group_by(Flag.session_id)).all())
     else:
         open_flags = {}
+    _refs = prefetch_session_refs(db, sessions)  # noqa: F841
     out = []
     for s in sessions:
         o = session_out(db, s)

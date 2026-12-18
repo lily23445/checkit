@@ -20,6 +20,19 @@ def user_out(u: User) -> dict:
             "person_id": u.person_id}
 
 
+def prefetch_session_refs(db: DbSession, sessions) -> list:
+    """Load the courses, rooms and capturers of many sessions in 3 queries, so session_out's db.get calls
+    hit the identity map instead of making one network round trip each (matters on hosted Postgres)."""
+    from sqlalchemy import select
+    keep = []  # the identity map holds objects weakly: the caller keeps this list alive
+    for model, ids in ((Course, {s.course_id for s in sessions}), (Room, {s.room_id for s in sessions}),
+                       (Person, {s.capturer_id for s in sessions})):
+        ids.discard(None)
+        if ids:
+            keep += db.execute(select(model).where(model.id.in_(ids))).scalars().all()
+    return keep
+
+
 def session_out(db: DbSession, s: Session) -> dict:
     c = db.get(Course, s.course_id) if s.course_id else None
     r = db.get(Room, s.room_id) if s.room_id else None
