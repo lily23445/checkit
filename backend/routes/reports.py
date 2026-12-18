@@ -3,11 +3,13 @@ import io
 from collections import defaultdict
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from backend.core import audit
 from backend.core.db import get_db
 from backend.core.security import STAFF, require
 from backend.core.timeutil import day_bounds_utc, local_date, now
@@ -103,3 +105,93 @@ def flags_report(period: str = "monthly", start: str | None = None, end: str | N
     return {"start": str(s), "end": str(e), "total": len(rows),
             "by_rule": [{"rule": k, "label": RULE_LABELS.get(k, k), **v} for k, v in sorted(by_rule.items())],
             "rows": rows[-500:]}
+
+
+# ---------- monthly wrap-up for HOD / HR ----------
+
+def _ym(month: str | None) -> tuple[int, int]:
+    from backend.services.monthly_report import prev_month
+    if month:
+        y, m = month.split("-")
+        return int(y), int(m)
+    d = local_date(now())
+    return prev_month(d.year, d.month) if d.day <= 3 else (d.year, d.month)
+
+
+@router.get("/monthly")
+def monthly(month: str | None = None, department: str | None = None, html: bool = False,
+            db: DbSession = Depends(get_db), user: User = Depends(require("reviewer", "oversight"))):
+    """The month's dashboard overview (as JSON, plus the email HTML when html=true)."""
+    from backend.core.tenancy import tenant_config
+    from backend.services import mailer
+    from backend.services.monthly_report import build_month, render_html
+    y, m = _ym(month)
+    out = build_month(db, user.tenant_id, y, m, department or None)
+    if html:
+        out["html"] = render_html(out, (tenant_config(db, user.tenant_id).get("public_base_url") or "").rstrip("/"))
+    out["mail"] = mailer.status()
+    return out
+
+
+class MonthlySendIn(BaseModel):
+    month: str | None = None
+    recipients: list[dict] | None = None  # default: the saved list
+
+
+@router.post("/monthly/send")
+def monthly_send(body: MonthlySendIn, db: DbSession = Depends(get_db), user: User = Depends(require("oversight"))):
+    from backend.core.tenancy import tenant_config
+    from backend.services import mailer
+    from backend.services.monthly_report import send_monthly
+    if not mailer.is_configured():
+        raise HTTPException(409, "Email is not set up on the server yet. Add the SMTP_* settings to .env "
+                                 "(for Gmail: smtp.gmail.com, port 587, an app password) and restart the backend.")
+    rec = body.recipients if body.recipients is not None else \
+        tenant_config(db, user.tenant_id).get("monthly_report", {}).get("recipients", [])
+    rec = [r for r in rec if (r.get("email") or "").strip()]
+    if not rec:
+        raise HTTPException(422, "Add at least one recipient email (HOD or HR) first.")
+    y, m = _ym(body.month)
+    res = send_monthly(db, user.tenant_id, y, m, rec, user.id, user.name)
+    failed = [r for r in res if not r["ok"]]
+    if failed and len(failed) == len(res):
+        raise HTTPException(502, "Sending failed: " + "; ".join(r["error"] for r in failed))
+    return {"results": res}
+
+
+@router.get("/digest")
+def digest_preview(day: str | None = None, db: DbSession = Depends(get_db),
+                   user: User = Depends(require("reviewer", "oversight"))):
+    from backend.core.tenancy import tenant_config
+    from backend.services.digest import build_digest, render_html
+    d = date.fromisoformat(day) if day else local_date(now()) - timedelta(days=1)
+    out = build_digest(db, user.tenant_id, d)
+    out["html"] = render_html(out, (tenant_config(db, user.tenant_id).get("public_base_url") or "").rstrip("/"))
+    return out
+
+
+class DigestSendIn(BaseModel):
+    day: str | None = None
+    emails: list[str] | None = None
+
+
+@router.post("/digest/send")
+def digest_send(body: DigestSendIn, db: DbSession = Depends(get_db), user: User = Depends(require("oversight"))):
+    from backend.core.tenancy import tenant_config
+    from backend.services import mailer
+    from backend.services.digest import send_digest
+    if not mailer.is_configured():
+        raise HTTPException(409, "Email is not set up on the server yet. Add the SMTP_* settings to .env and restart.")
+    emails = body.emails or [r.get("email") for r in
+                             tenant_config(db, user.tenant_id).get("daily_digest", {}).get("recipients", []) if r.get("email")]
+    if not emails:
+        raise HTTPException(422, "Add at least one reviewer email first.")
+    d = date.fromisoformat(body.day) if body.day else local_date(now()) - timedelta(days=1)
+    try:
+        send_digest(db, user.tenant_id, d, emails)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Sending failed: {e}")
+    audit.record(db, tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name, action="digest.sent",
+                 target_type="report", target_id=str(d), after={"to": emails})
+    db.commit()
+    return {"ok": True, "to": emails}

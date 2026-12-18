@@ -2,17 +2,21 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import AttendanceView from '../components/AttendanceView'
+import AttendancePlanner from '../components/AttendancePlanner'
 import { Button, Card, ErrorBox, Input, PageHeader, Select, Spinner } from '../components/ui'
 
 export default function Me() {
   const qc = useQueryClient()
   const d = useQuery({ queryKey: ['me'], queryFn: () => api('/api/me/attendance') })
+  const plan = useQuery({ queryKey: ['me', 'planner'], queryFn: () => api('/api/me/planner') })
   if (d.isLoading) return <Spinner />
   if (d.error) return <ErrorBox error={d.error} />
   const appeal = async (flagId, text) => { await api(`/api/flags/${flagId}/note`, { method: 'POST', body: { text } }); qc.invalidateQueries({ queryKey: ['me'] }) }
   return (
     <div>
-      <PageHeader title="My attendance" sub="Your own record, the evidence behind it, and anything flagged for review." />
+      <PageHeader title="My attendance" sub="Where you stand, what it takes to stay above the minimum, and the evidence behind every mark." />
+      {plan.data && <div className="mb-4"><AttendancePlanner plan={plan.data} /></div>}
+      {plan.error && <ErrorBox error={plan.error} />}
       <AttendanceView data={d.data} subjectView onOverride={appeal} />
       <LeaveRequest onDone={() => qc.invalidateQueries({ queryKey: ['me'] })} exceptions={d.data.exceptions} />
     </div>

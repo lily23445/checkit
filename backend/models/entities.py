@@ -350,3 +350,22 @@ class SeedLabel(Base):
     person_ids: Mapped[list] = mapped_column(JSONB, default=list)
     days: Mapped[list] = mapped_column(JSONB, default=list)
     expected_rules: Mapped[list] = mapped_column(JSONB, default=list)
+
+
+class CalendarEvent(Base):
+    """Institution calendar: a strike, rain day, festival or holiday. Absences on these days are excused
+    (or classes cancelled) so a day everybody missed is not read as individual absence or suspicion."""
+    __tablename__ = "calendar_event"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("cal"))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenant.id"), index=True)
+    start_date: Mapped[str] = mapped_column(String(10), index=True)  # local date ISO, inclusive
+    end_date: Mapped[str] = mapped_column(String(10), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # holiday|strike|weather|festival|exam|event|other
+    title: Mapped[str] = mapped_column(String(200))
+    department: Mapped[str | None] = mapped_column(String(80), nullable=True)  # None = whole institution
+    effect: Mapped[str] = mapped_column(String(20), default="excuse_absences")  # excuse_absences|no_classes
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    cancelled_session_ids: Mapped[list] = mapped_column(JSONB, default=list)  # restored if the event is removed
+    created_by: Mapped[str | None] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(TS, default=now)

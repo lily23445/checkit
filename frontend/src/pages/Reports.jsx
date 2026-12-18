@@ -5,6 +5,7 @@ import { Download, Printer } from 'lucide-react'
 import { api, download } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Badge, Button, Card, PageHeader, Select, Spinner, Stat, cx } from '../components/ui'
+import MonthlyWrapUp, { DailyDigest } from '../components/MonthlyWrapUp'
 
 export default function Reports() {
   const s = useAuth()
@@ -27,6 +28,12 @@ export default function Reports() {
           {canFlags && <Button variant="secondary" onClick={() => download(`/api/reports/flags?period=${period}&format=csv`, 'irregularities.csv')}><Download className="h-4 w-4" />Irregularities CSV</Button>}
           <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" />PDF</Button>
         </>} />
+      {canFlags && (
+        <div className="mb-4 space-y-4 print:hidden">
+          <MonthlyWrapUp isAdmin={s.user.role === 'admin'} />
+          <DailyDigest isAdmin={s.user.role === 'admin'} />
+        </div>
+      )}
       {att.isLoading ? <Spinner /> : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">

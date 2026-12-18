@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import WhatIfPanel from '../components/WhatIfPanel'
+import IdentityCheck from '../components/IdentityCheck'
 import { Badge, Button, Card, ErrorBox, Input, PageHeader, Select, Spinner } from '../components/ui'
 
 const RULE_HELP = {
@@ -74,6 +76,14 @@ export default function Setup() {
             <div className="flex flex-wrap items-center gap-2">QR rotation (s) <Input type="number" defaultValue={c.qr_rotation_s} className="w-20" onBlur={e => save({ qr_rotation_s: Number(e.target.value) })} />
               Grace (min) <Input type="number" defaultValue={c.grace_minutes} className="w-20" onBlur={e => save({ grace_minutes: Number(e.target.value) })} /></div>
             <div className="border-t border-zinc-100 pt-2">
+              <div className="font-medium">Term and defaulter line</div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">Minimum attendance
+                <Input type="number" min={1} max={100} defaultValue={c.min_attendance_percent} className="w-20" onBlur={e => save({ min_attendance_percent: Number(e.target.value) })} />%
+                <span className="ml-2">Term ends</span>
+                <Input type="date" defaultValue={c.term_end_date} className="w-40" onBlur={e => save({ term_end_date: e.target.value })} /></div>
+              <p className="text-xs text-zinc-500">Students see what they must attend to stay above this line. Leave the date empty to assume the end of next month.</p>
+            </div>
+            <div className="border-t border-zinc-100 pt-2">
               <div className="font-medium">Web check-in (without QR)</div>
               <p className="text-xs text-zinc-500">For in-person classes. Remote classes are always open for the whole class.</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">Opens in the last
@@ -95,6 +105,8 @@ export default function Setup() {
               </label>))}
           </div>
         </Card>
+        <WhatIfPanel rules={c.rules} />
+        <IdentityCheck />
         <Card title="Sources">
           <ul className="space-y-1 text-sm">{Object.entries(cfg.data.sources).map(([k, v]) => <li key={k} className="flex justify-between"><span>{k}</span>{v === true ? <Badge tone="green">active</Badge> : <Badge>{v}</Badge>}</li>)}</ul>
           <p className="mt-2 text-xs text-zinc-500">Webhooks: POST /webhooks/rfid, /webhooks/biometric, /webhooks/face — HMAC-SHA256 signed (X-Timestamp, X-Signature). See tools/send_rfid.py.</p>

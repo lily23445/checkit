@@ -13,6 +13,7 @@ export default function Dashboard() {
   const s = useAuth()
   const mode = useMode()
   const d = useQuery({ queryKey: ['dashboard'], queryFn: () => api('/api/dashboard'), refetchInterval: 10000 })
+  const alarms = useQuery({ queryKey: ['alarms'], queryFn: () => api('/api/alarms'), refetchInterval: 300000 })
   if (d.isLoading) return <Spinner />
   if (d.error) return <ErrorBox error={d.error} />
   const x = d.data
@@ -28,6 +29,13 @@ export default function Dashboard() {
     <div>
       <PageHeader title={`${hi}, ${first}`} sub={`${fmtDate(x.day)} · ${x.live_sessions ? `${x.live_sessions} ${L(mode, 'session').toLowerCase()}${x.live_sessions > 1 ? 'es' : ''} live now` : `no ${L(mode, 'sessions').toLowerCase()} live right now`}`} />
 
+      {alarms.data?.alarms?.map((a, i) => (
+        <div key={i} role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <div className="font-semibold">System check: {a.message}</div>
+          <div className="mt-0.5">{a.likely_cause}</div>
+          {a.kind === 'attendance_drop' && <Link to="/exceptions" className="mt-1 inline-block font-medium underline">Add the day to the event calendar</Link>}
+        </div>
+      ))}
       {canReview && (
         <Link to="/flags" className="group mb-6 flex flex-col justify-between gap-4 rounded-2xl bg-zinc-900 p-6 text-white shadow-sm transition hover:bg-zinc-800 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">

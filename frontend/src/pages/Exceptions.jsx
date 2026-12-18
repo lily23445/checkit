@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { fmtDateTime } from '../lib/format'
 import { Button, Card, PageHeader, Select, Spinner, StatusBadge } from '../components/ui'
+import EventCalendar from '../components/EventCalendar'
 
 export default function Exceptions() {
   const qc = useQueryClient()
@@ -13,6 +14,8 @@ export default function Exceptions() {
     <div>
       <PageHeader title="Leave, OD & permissions" sub="Approved exceptions suppress matching signals and re-evaluate the affected days automatically."
         actions={<Select value={status} onChange={setStatus} options={[{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: '', label: 'All' }]} />} />
+      <div className="mb-4"><EventCalendar canEdit /></div>
+      <h2 className="mb-2 text-sm font-semibold">Individual leave and OD</h2>
       {d.isLoading ? <Spinner /> : (
         <Card pad={false}>
           <table className="w-full text-sm">

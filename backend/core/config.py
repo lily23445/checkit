@@ -20,6 +20,14 @@ class Settings(BaseSettings):
     webhook_key_face: str = "face-test-key"
     tenant_timezone: str = "Asia/Kolkata"
     access_token_minutes: int = 60 * 12
+    # Outgoing email for the monthly wrap-up and daily digest (empty host = email off)
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+    run_scheduler: bool = True  # sends scheduled mails; one instance is enough (a DB lock prevents doubles)
 
 
 @lru_cache
@@ -38,6 +46,13 @@ DEFAULT_TENANT_CONFIG: dict = {
     "portal_window_minutes": 10,
     "portal_require_location": True,
     "early_minutes": 15,
+    "early_leave_minutes": 10,  # a gate exit more than this before class ends (no re-entry) = left early
+    # Defaulter line and term end, used by the student attendance planner and the monthly wrap-up
+    "min_attendance_percent": 75,
+    "term_end_date": "",  # YYYY-MM-DD; empty = end of next month
+    # Emails. recipients: [{"name", "email", "department" (empty = whole institution)}]
+    "monthly_report": {"auto": False, "recipients": []},  # auto = send last month's on the 1st
+    "daily_digest": {"auto": False, "recipients": [], "hour": 8},
     "qr_rotation_s": 20,
     "clock_tolerance_s": 90,
     "free_rebinds_per_30d": 1,

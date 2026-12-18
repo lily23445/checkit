@@ -56,6 +56,14 @@ Data lives in a shared Supabase (PostgreSQL) database; there is no local databas
 | Hash-chained audit log | `backend/core/audit.py` |
 | Synthetic month + planted ground truth | `seed/synthetic_data.py` |
 | Checks | `tools/eval_report.py`, `tools/live_demo_test.py`, `tools/send_rfid.py` |
+| Student attendance planner (classes to attend / can miss, what-if slider) | `backend/services/planner.py`, `AttendancePlanner.jsx` (My attendance) |
+| Monthly wrap-up email to HOD / HR (+ defaulter CSV), daily reviewer digest | `backend/services/monthly_report.py`, `digest.py`, `scheduler.py` (Reports) |
+| Event calendar: strike / rain / festival days excuse absences | `CalendarEvent`, `/api/calendar` (Leave & on-duty) |
+| System alarms (rule spikes, attendance collapse) + what-if threshold preview | `backend/services/health.py` (Overview, Settings) |
+| Evidence pack export (summary, events, audit trail, SHA-256 manifest) | `backend/services/evidence_pack.py` (case → Evidence pack) |
+| Duplicate and ghost identity check | `backend/services/identity.py` (Settings) |
+| Late and left-early tracking (gate exit during class) | `attendance_record.py` (`left_early` signal) |
+| Unit tests + merge check | `tests/`, `.\scripts\check.ps1`, `.github/workflows/ci.yml`, `MERGING.md` |
 
 Measured on the seeded data: **37/39 planted proxy scenarios caught**, and 13 of 14 legitimate look-alikes produced no false alarm (one friend pair trips the buddy rule).
 Core rules (shared device, impossible travel, overlap, teacher inflation, relay, buddy, geofence) have 83–100% precision.

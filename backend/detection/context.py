@@ -41,6 +41,7 @@ class DayContext:
     degraded_windows: list[tuple[str, datetime, datetime]] = field(default_factory=list)
     capturer_user_person: dict[str, str] = field(default_factory=dict)
     gate_typical: dict = field(default_factory=dict)
+    calendar: list = field(default_factory=list)  # CalendarEvent rows covering this day
     day_start: datetime | None = None
     day_end: datetime | None = None
 
@@ -73,6 +74,14 @@ class DayContext:
         for x in self.exceptions.get(person_id, []):
             if x.status == "approved" and x.start_ts < end and x.end_ts > start and (not types or x.type in types):
                 return x
+        return None
+
+    def calendar_for(self, s: Session):
+        """The calendar event (strike, rain day, holiday…) that covers this session, if any."""
+        dep = self.courses[s.course_id].department if s.course_id in self.courses else None
+        for c in self.calendar:
+            if c.department in (None, "", dep):
+                return c
         return None
 
     def is_capturer_event(self, e: AttendanceEvent) -> bool:
@@ -154,6 +163,10 @@ def load_day(db: DbSession, tenant_id: str, day: date) -> DayContext:
             LeaveException.tenant_id == tenant_id, LeaveException.start_ts < b,
             LeaveException.end_ts > a)).scalars():
         ctx.exceptions[x.person_id].append(x)
+    from backend.models import CalendarEvent
+    ctx.calendar = list(db.execute(select(CalendarEvent).where(
+        CalendarEvent.tenant_id == tenant_id, CalendarEvent.active.is_(True),
+        CalendarEvent.start_date <= str(day), CalendarEvent.end_date >= str(day))).scalars())
     for en in db.execute(select(Enrollment)).scalars():
         ctx.enrolled[en.course_id].add(en.person_id)
         ctx.person_courses[en.person_id].add(en.course_id)

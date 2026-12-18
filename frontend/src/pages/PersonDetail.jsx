@@ -3,12 +3,14 @@ import { useParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { fmtDateTime } from '../lib/format'
 import AttendanceView from '../components/AttendanceView'
+import AttendancePlanner from '../components/AttendancePlanner'
 import { Badge, Card, ErrorBox, PageHeader, Spinner } from '../components/ui'
 
 export default function PersonDetail() {
   const { pid } = useParams()
   const qc = useQueryClient()
   const d = useQuery({ queryKey: ['person', pid], queryFn: () => api(`/api/people/${pid}/attendance`) })
+  const plan = useQuery({ queryKey: ['person', pid, 'planner'], queryFn: () => api(`/api/people/${pid}/planner`), retry: false })
   if (d.isLoading) return <Spinner />
   if (d.error) return <ErrorBox error={d.error} />
   const x = d.data
@@ -23,6 +25,7 @@ export default function PersonDetail() {
     <div>
       <PageHeader title={p.name} sub={`${p.external_id} · ${p.role} · ${p.department || ''} ${p.group_id || ''}`}
         actions={<>{p.residence === 'hostel' && <Badge tone="violet">hostel resident</Badge>}{p.is_minor && <Badge tone="amber">minor — guardian consent {p.guardian_consent ? 'on file' : 'missing'}</Badge>}</>} />
+      {plan.data?.courses?.length > 0 && <div className="mb-4"><AttendancePlanner plan={plan.data} title="Defaulter outlook" /></div>}
       <AttendanceView data={x} onOverride={override} />
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card title="Registered devices">
