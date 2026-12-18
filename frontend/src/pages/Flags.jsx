@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowUpRight, Check, ChevronDown, FileArchive, Inbox, RotateCcw, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { api, download } from '../lib/api'
 import { DISMISS, RULES, fmtDate, fmtDateTime, ruleName } from '../lib/format'
@@ -11,13 +11,14 @@ import { Avatar, Badge, Button, Card, ConfBar, Empty, ErrorBox, Input, PageHeade
 
 export default function Flags() {
   const [sp] = useSearchParams()
+  const caseId = sp.get('case')
   const mode = useMode()
   const [tab, setTab] = useState('queue')
-  const [status, setStatus] = useState('open')
+  const [status, setStatus] = useState(caseId ? 'all' : 'open')
   const [severity, setSeverity] = useState('')
   const [rule, setRule] = useState(sp.get('rule') || '')
   const [q, setQ] = useState('')
-  const [sel, setSel] = useState(null)
+  const [sel, setSel] = useState(caseId)
   const [checked, setChecked] = useState(new Set())
   const qc = useQueryClient()
   const params = new URLSearchParams({ status, limit: '100' })
@@ -29,7 +30,14 @@ export default function Flags() {
   const items = list.data?.items || []
   const idx = items.findIndex(c => c.id === sel)
 
-  useEffect(() => { if ((!sel || idx === -1) && items.length) setSel(items[0].id) }, [items, sel, idx])
+  useEffect(() => {
+    if (caseId) {
+      setTab('queue')
+      setStatus('all')
+      setSel(caseId)
+    }
+  }, [caseId])
+  useEffect(() => { if (!caseId && (!sel || idx === -1) && items.length) setSel(items[0].id) }, [items, sel, idx, caseId])
   useEffect(() => {
     const h = (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
@@ -148,6 +156,7 @@ function Numbers({ obj }) {
 }
 
 function Signal({ f, sessions, onAction, conflict }) {
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const ev = f.evidence || {}
@@ -191,7 +200,20 @@ function Signal({ f, sessions, onAction, conflict }) {
           <div className="mt-2 overflow-x-auto rounded-lg border border-zinc-100">
             <table className="w-full">
               <thead className="bg-zinc-50 text-left text-zinc-500"><tr>{['Time', 'Person', 'Source', 'Device', 'Network', 'Result'].map(h => <th key={h} className="px-2.5 py-1.5 font-medium">{h}</th>)}</tr></thead>
-              <tbody className="divide-y divide-zinc-100">{ev.events.map(e => <tr key={e.id} className="[&>td]:px-2.5 [&>td]:py-1.5"><td>{fmtDateTime(e.ts)}</td><td>{e.person}</td><td>{e.source}</td><td className="font-mono">{e.device ? '…' + e.device.slice(-6) : '—'}</td><td>{e.ip || '—'}{e.on_campus_network === false && <span className="ml-1 text-amber-600">off-site</span>}</td><td>{e.accepted ? 'accepted' : <span className="text-rose-600">{e.reject_reason?.replaceAll('_', ' ')}</span>}</td></tr>)}</tbody>
+              <tbody className="divide-y divide-zinc-100">{ev.events.map(e => {
+                const to = `/records/event/${encodeURIComponent(e.id)}`
+                const open = () => navigate(to)
+                return (
+                  <tr key={e.id} role="link" tabIndex={0} aria-label={`Open attendance event at ${fmtDateTime(e.ts)}`}
+                    onClick={open} onKeyDown={x => { if (x.key === 'Enter' || x.key === ' ') { x.preventDefault(); open() } }}
+                    className="cursor-pointer hover:bg-zinc-50 [&>td]:px-2.5 [&>td]:py-1.5">
+                    <td><Link to={to} onClick={x => x.stopPropagation()} className="underline decoration-zinc-300 underline-offset-2">{fmtDateTime(e.ts)}</Link></td>
+                    <td>{e.person}</td><td>{e.source}</td><td className="font-mono">{e.device ? '…' + e.device.slice(-6) : '—'}</td>
+                    <td>{e.ip || '—'}{e.on_campus_network === false && <span className="ml-1 text-amber-600">off-site</span>}</td>
+                    <td>{e.accepted ? 'accepted' : <span className="text-rose-600">{e.reject_reason?.replaceAll('_', ' ')}</span>}</td>
+                  </tr>
+                )
+              })}</tbody>
             </table>
           </div>
         </details>

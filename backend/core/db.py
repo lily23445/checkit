@@ -45,6 +45,10 @@ def _add_missing_columns():
             for col in table.columns:
                 if col.name not in have and col.nullable:
                     conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}'))
+        if insp.has_table("person"):
+            columns = {c["name"]: c for c in insp.get_columns("person")}
+            if "residence" in columns and not columns["residence"]["nullable"]:
+                conn.execute(text("ALTER TABLE person ALTER COLUMN residence DROP NOT NULL"))
 
 
 def get_db():

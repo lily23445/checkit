@@ -36,7 +36,7 @@ class Person(Base):
     role: Mapped[str] = mapped_column(String(20))  # student|employee|teacher|staff
     department: Mapped[str | None] = mapped_column(String(80))
     group_id: Mapped[str | None] = mapped_column(String(40), index=True)
-    residence: Mapped[str] = mapped_column(String(20), default="day")  # day | hostel
+    residence: Mapped[str | None] = mapped_column(String(20).evaluates_none(), default="day", nullable=True)  # day | hostel (students); null (staff)
     work_mode: Mapped[str] = mapped_column(String(20), default="onsite")
     is_minor: Mapped[bool] = mapped_column(Boolean, default=False)
     guardian_consent: Mapped[bool] = mapped_column(Boolean, default=False)

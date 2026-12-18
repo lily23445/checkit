@@ -1,5 +1,6 @@
 import { ruleName } from '../lib/format'
 import { fmtDate, fmtDateTime, fmtTime, SOURCE_NAMES } from '../lib/format'
+import { Link } from 'react-router-dom'
 import { Badge, Card, SevBadge, Stat, StatusBadge, StrengthBadge, cx } from './ui'
 
 export function CalendarHeat({ calendar }) {
@@ -40,13 +41,21 @@ export default function AttendanceView({ data, onOverride, subjectView }) {
       {data.flags?.length > 0 && (
         <Card title={subjectView ? 'Irregularities recorded about you' : 'Flags'}>
           {subjectView && <p className="mb-2 text-xs text-zinc-500">These are signals for review, not decisions. A reviewer looks at each one. You can add an explanation.</p>}
-          <ul className="space-y-2 text-sm">{data.flags.map(f => (
-            <li key={f.id} className="rounded-lg border border-zinc-100 p-2">
+          <ul className="space-y-2 text-sm">{data.flags.map(f => {
+            const details = <>
               <div className="flex items-center gap-2"><SevBadge s={f.severity} /><span className="text-sm font-medium">{ruleName(f.rule)}</span><StatusBadge s={f.status} /><span className="ml-auto text-xs text-zinc-400">{f.day ? fmtDate(f.day) : ''}</span></div>
               <div className="mt-1">{f.reason}</div>
               {f.notes?.map((n, i) => <div key={i} className="mt-1 text-xs text-zinc-500"><b>{n.by}</b>: {n.text}</div>)}
-              {subjectView && f.status === 'open' && onOverride && <AppealBox flagId={f.id} onDone={onOverride} />}
-            </li>))}</ul>
+            </>
+            return (
+              <li key={f.id} className="rounded-lg border border-zinc-100 p-2">
+                {f.case_id
+                  ? <Link to={`/flags?case=${encodeURIComponent(f.case_id)}`} className="block rounded hover:text-brand-700">{details}</Link>
+                  : <div>{details}</div>}
+                {subjectView && f.status === 'open' && onOverride && <AppealBox flagId={f.id} onDone={onOverride} />}
+              </li>
+            )
+          })}</ul>
         </Card>
       )}
       <Card title="Recent sessions" pad={false}>
