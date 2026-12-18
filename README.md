@@ -10,7 +10,7 @@ It cross-references sources, flags irregularities with evidence, and leaves ever
 .\start.ps1
 ```
 
-On the first run this creates `.venv`, installs dependencies, seeds the demo month (~30 s), then serves:
+Before the first run, copy `.env.example` to `.env` and set `DATABASE_URL` to the team's Supabase connection string (Supabase → Connect → Session pooler). The first run creates `.venv` and installs dependencies, then serves:
 
 - App: http://localhost:5173  (API on :8000, proxied under `/api`)
 - Sign in from the role switcher (Admin, Dean, Dept admins, Teachers, any student). Every seeded account's password is `demo1234` (test value only).
@@ -19,12 +19,11 @@ Manual steps if you prefer:
 
 ```powershell
 python -m venv .venv; .\.venv\Scripts\pip install -r backend\requirements.txt
-$env:PYTHONPATH="."; .\.venv\Scripts\python -m seed.synthetic_data
 .\.venv\Scripts\python -m uvicorn backend.main:app --port 8000
 cd frontend; npm install; npx vite --host
 ```
 
-The database is SQLite (`checkit.db`) by default. For PostgreSQL, set `DATABASE_URL=postgresql+psycopg://…` in `.env` (or run `docker compose up`, which also starts Redis + Celery worker/beat when `PROCESSING_MODE=celery`).
+Data lives in a shared Supabase (PostgreSQL) database; there is no local database. To load a fresh demo month into an **empty** database, run `$env:PYTHONPATH="."; .\.venv\Scripts\python -m seed.synthetic_data`. On a database that already has data it refuses unless you add `--yes`, because it erases everything for the whole team.
 
 ## Phones in the room
 

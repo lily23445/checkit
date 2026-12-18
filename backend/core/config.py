@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str = "sqlite:///./checkit.db"
+    database_url: str = ""  # PostgreSQL (Supabase) connection string, set in .env
     # keep small for hosted poolers (Supabase free tier allows ~15 session-mode clients)
     db_pool_size: int = 5
     db_max_overflow: int = 5

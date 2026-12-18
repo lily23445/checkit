@@ -113,9 +113,11 @@ def buddy_analysis(db: DbSession, tenant_id: str, start: date, end: date) -> lis
     persons = {p.id: p for p in db.execute(select(Person).where(Person.tenant_id == tenant_id)).scalars()}
     sessions = {s.id: s for s in db.execute(select(Session).where(
         Session.tenant_id == tenant_id, Session.start_ts >= a, Session.start_ts < b)).scalars()}
-    evs = list(db.execute(select(AttendanceEvent).where(
+    # only the 4 columns used below: full rows carry large JSON metadata and are slow over the network
+    evs = list(db.execute(select(AttendanceEvent.person_id, AttendanceEvent.session_id, AttendanceEvent.ts,
+                                 AttendanceEvent.device_fp).where(
         AttendanceEvent.tenant_id == tenant_id, AttendanceEvent.ts >= a, AttendanceEvent.ts < b,
-        AttendanceEvent.accepted.is_(True), AttendanceEvent.source.in_(["qr", "portal"]))).scalars())
+        AttendanceEvent.accepted.is_(True), AttendanceEvent.source.in_(["qr", "portal"]))).all())
     gate_days = defaultdict(set)
     for pid, ts in db.execute(select(EntryLog.person_id, EntryLog.ts).where(
             EntryLog.tenant_id == tenant_id, EntryLog.ts >= a, EntryLog.ts < b, EntryLog.direction == "in")):
@@ -204,8 +206,9 @@ def ml2_isolation_forest(db, tenant_id, start, end, out: Collector, cfg):
     evs = defaultdict(list)
     a, _ = day_bounds_utc(start)
     _, b = day_bounds_utc(end)
-    for e in db.execute(select(AttendanceEvent).where(AttendanceEvent.tenant_id == tenant_id,
-                                                      AttendanceEvent.ts >= a, AttendanceEvent.ts < b)).scalars():
+    for e in db.execute(select(AttendanceEvent.session_id, AttendanceEvent.person_id, AttendanceEvent.ts,
+                               AttendanceEvent.device_fp, AttendanceEvent.accepted).where(
+            AttendanceEvent.tenant_id == tenant_id, AttendanceEvent.ts >= a, AttendanceEvent.ts < b)):
         evs[e.session_id].append(e)
     ids, X = [], []
     for sid, rs in by_session.items():

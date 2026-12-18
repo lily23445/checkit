@@ -40,12 +40,13 @@ def attendance_report(period: str = "monthly", start: str | None = None, end: st
     s, e = _range(period, start, end)
     a, _ = day_bounds_utc(s)
     _, b = day_bounds_utc(e)
-    q = (select(AttendanceRecord, Session.course_id).join(Session, Session.id == AttendanceRecord.session_id)
+    q = (select(AttendanceRecord.person_id, AttendanceRecord.status, AttendanceRecord.strength, Session.course_id)
+         .join(Session, Session.id == AttendanceRecord.session_id)
          .where(Session.start_ts >= a, Session.start_ts < b))
     persons = {p.id: p for p in db.execute(select(Person)).scalars()}
     courses = {c.id: c for c in db.execute(select(Course)).scalars()}
     agg = defaultdict(lambda: {"total": 0, "attended": 0, "late": 0, "excused": 0, "weak": 0, "disputed": 0})
-    for r, cid in db.execute(q):
+    for r in db.execute(q):
         p = persons.get(r.person_id)
         if not p or p.role not in ("student", "employee"):
             continue

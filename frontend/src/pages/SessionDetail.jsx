@@ -3,17 +3,17 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { fmtDate, fmtTime, fmtTimeS, SOURCE_NAMES } from '../lib/format'
-import Timeline from '../components/Timeline'
+import SessionMarks from '../components/SessionMarks'
 import { Badge, Card, ErrorBox, PageHeader, SevBadge, Spinner, StatusBadge, StrengthBadge } from '../components/ui'
 
 export default function SessionDetail() {
   const { sid } = useParams()
   const d = useQuery({ queryKey: ['session', sid], queryFn: () => api(`/api/sessions/${sid}/audit`), refetchInterval: 8000 })
+  const cfg = useQuery({ queryKey: ['config'], queryFn: () => api('/api/setup/source-config'), staleTime: 60000 })
   if (d.isLoading) return <Spinner />
   if (d.error) return <ErrorBox error={d.error} />
   const { session: s, roster, events, flags, changes } = d.data
   const counts = roster.reduce((a, r) => ({ ...a, [r.status]: (a[r.status] || 0) + 1 }), {})
-  const tlEvents = events.map(e => ({ ...e, person: e.name }))
   return (
     <div>
       <PageHeader title={`${s.course_code} · ${s.course_name}`}
@@ -25,8 +25,8 @@ export default function SessionDetail() {
           <ul className="space-y-1.5 text-sm">{flags.map(f => <li key={f.id} className="flex gap-2"><SevBadge s={f.severity} /><span className="text-sm font-medium">{ruleName(f.rule)}</span><span className="flex-1">{f.reason}</span><StatusBadge s={f.status} /></li>)}</ul>
         </Card>
       )}
-      <Card title="Marking timeline" className="mb-4">
-        <Timeline events={tlEvents.slice(0, 80)} sessions={{ [s.id]: { ...s, title: s.course_code } }} height={220} />
+      <Card title="When people marked" subtitle="Check-ins per minute across the class" className="mb-4">
+        <SessionMarks events={events} session={s} earlyMin={cfg.data?.config?.early_minutes ?? 15} graceMin={cfg.data?.config?.grace_minutes ?? 10} />
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={`Roster (${roster.length})`} pad={false}>

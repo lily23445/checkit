@@ -4,9 +4,8 @@ x-backend: &backend
   build:
     context: .
     dockerfile: backend/Dockerfile
-  env_file: .env
+  env_file: .env  # DATABASE_URL (Supabase) comes from .env
   environment:
-    DATABASE_URL: postgresql+psycopg://checkit:checkit@db:5432/checkit
     REDIS_URL: redis://redis:6379/0
   volumes:
     - ./backend:/code/backend
@@ -14,25 +13,10 @@ x-backend: &backend
     - ./ml:/code/ml
     - ./tools:/code/tools
   depends_on:
-    db:
-      condition: service_healthy
     redis:
       condition: service_started
 
 services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: checkit
-      POSTGRES_PASSWORD: checkit
-      POSTGRES_DB: checkit
-    ports: ["5433:5432"]
-    volumes: [pgdata:/var/lib/postgresql/data]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U checkit"]
-      interval: 3s
-      retries: 20
-
   redis:
     image: redis:7-alpine
     ports: ["6380:6379"]
@@ -69,5 +53,4 @@ services:
     depends_on: [api]
 
 volumes:
-  pgdata:
   webmodules:
