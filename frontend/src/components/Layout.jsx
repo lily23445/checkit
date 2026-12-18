@@ -23,11 +23,12 @@ const SECTIONS = [
     { to: '/timesheets', label: 'Timesheets & payroll', icon: Banknote, roles: ['admin', 'reviewer', 'oversight'], modes: ['organization'] },
     { to: '/exceptions', label: m => m === 'organization' ? 'Leave & WFH' : 'Leave & on-duty', icon: ClipboardCheck, roles: STAFF },
     { to: '/reports', label: 'Reports', icon: FileText, roles: [...STAFF, 'capturer'] },
+    { to: '/audit', label: 'Audit log', icon: FileClock, roles: STAFF, modes: ['organization'] },
   ] },
   { title: 'Insights', items: [
-    { to: '/buddy-pairs', label: 'Buddy patterns', icon: Network, roles: STAFF },
-    { to: '/analytics', label: 'Detection accuracy', icon: BarChart3, roles: STAFF },
-    { to: '/audit', label: 'Audit log', icon: FileClock, roles: STAFF },
+    { to: '/buddy-pairs', label: 'Buddy patterns', icon: Network, roles: STAFF, modes: ['education'] },
+    { to: '/analytics', label: 'Detection accuracy', icon: BarChart3, roles: STAFF, modes: ['education'] },
+    { to: '/audit', label: 'Audit log', icon: FileClock, roles: STAFF, modes: ['education'] },
   ] },
   { title: 'Admin', items: [
     { to: '/setup', label: 'Settings & sources', icon: Settings, roles: ['admin'] },
