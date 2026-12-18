@@ -1,4 +1,5 @@
-"""Synthetic demo dataset: 1 college, 22 working days, ~500 people, with planted irregularities.
+"""Synthetic demo datasets: a college (education) and a company (organization), each its own tenant;
+per tenant: 22 working days, ~500 people, with planted irregularities.
 
 Honest behaviour is modelled realistically (attendance ~85%, friend clusters who skip and sit together,
 hostel residents whose gate is not wired, mobile-data check-ins, a gate that goes down, medical leave,
@@ -8,7 +9,8 @@ Planted proxy scenarios are recorded in seed_label with the rules expected to ca
 platform can show live precision / recall. Legit look-alikes are recorded too, with the rules that
 must stay quiet.
 
-Run:  docker compose exec api python -m seed.synthetic_data
+Run:  python -m seed.synthetic_data --yes            (erases and reloads both)
+      python -m seed.synthetic_data --only organization  (adds the company, keeps everything else)
 """
 import random
 import sys
@@ -31,6 +33,7 @@ from backend.models import (
 R = random.Random(42)
 CAMPUS = DEFAULT_TENANT_CONFIG["campus"]
 LAT, LNG = CAMPUS["lat"], CAMPUS["lng"]
+TENANT = DEFAULT_TENANT_ID
 M_LAT = 1 / 111_000
 M_LNG = 1 / (111_000 * 0.9455)  # cos(19°)
 
@@ -53,6 +56,54 @@ DIVS = ["A", "B"]
 SLOTS = [(9, 0), (10, 0), (11, 0), (12, 30), (13, 30), (14, 30)]
 N_STUDENTS = 40
 N_DAYS = 10  # school days of demo history (override with --days N); scenarios scale to fit
+
+# The same simulation runs for both audiences; only the tenant, people, places and wording differ.
+# Each profile is its own tenant, so nothing in one is ever visible from the other.
+PROFILES = {
+    "education": dict(
+        tenant=DEFAULT_TENANT_ID, name="Demo Institute of Technology", mode="education", idp="", domain="demo.local",
+        campus=dict(DEFAULT_TENANT_CONFIG["campus"]), depts=DEPTS, years=YEARS, divs=DIVS, per_group=N_STUDENTS,
+        subject_role="student", capturer_role="teacher", capturer_title="Prof.", head_title="Prof.",
+        admin=("ADM-001", "Office Admin"), top=("DEAN-001", "Dr. Meera Kulkarni", "Dr. Meera Kulkarni (Dean)"),
+        reviewer_name="{d} Dept Admin", session_kind=("class", "lab"), housing_rate=0.18, minor_rate=0.25,
+        buildings="Block", gates=["Main Gate", "North Gate", "Sports Complex Gate", "Hostel Gate"],
+        w=dict(subjects="students", Subjects="Students", capturer="teacher", Capturer="Teacher", mates="classmates",
+               housing="Hostel residents (hostel gate not wired)", od="on approved OD",
+               od_text="Inter-college technical fest (on duty)", late_text="Permitted to mark after lab")),
+    "organization": dict(
+        tenant="tnt_org", name="Northwind Logistics", mode="organization", idp="o", domain="northwind.local",
+        campus={"lat": 18.5913, "lng": 73.7389, "radius_m": 600},
+        depts={"OPS": ["Loading bay", "Dispatch desk", "Inventory audit", "Cold storage", "Safety briefing", "Supervisor roll call"],
+               "ENG": ["Sprint stand-up", "Build & release", "Code review", "Platform on-call", "Design review", "Lead roll call"],
+               "SUP": ["Phone queue", "Email queue", "Escalations", "Quality review", "Team huddle", "Floor roll call"]},
+        years=["NORTH", "SOUTH"], divs=["A", "B"], per_group=15,
+        subject_role="employee", capturer_role="staff", capturer_title="", head_title="",
+        admin=("HR-001", "HR Admin"), top=("HEAD-001", "Kavita Rao", "Kavita Rao (Site Head)"),
+        reviewer_name="{d} Manager", session_kind=("shift", "shift"), housing_rate=0.1, minor_rate=0.0,
+        buildings="Wing", gates=["Main Gate", "Warehouse Gate", "Parking Gate", "Staff Housing Gate"],
+        w=dict(subjects="employees", Subjects="Employees", capturer="supervisor", Capturer="Supervisor", mates="teammates",
+               housing="Staff-housing residents (housing gate not wired)", od="on an approved client visit",
+               od_text="Client site visit (on duty)", late_text="Permitted to clock in after the shift")),
+}
+P = PROFILES["education"]
+
+
+def use_profile(name: str):
+    global P, TENANT, CAMPUS, LAT, LNG, M_LNG
+    import math
+    P = PROFILES[name]
+    R.seed(42 + list(PROFILES).index(name))  # each dataset its own sequence; the college stays as before
+    TENANT, CAMPUS = P["tenant"], P["campus"]
+    LAT, LNG = CAMPUS["lat"], CAMPUS["lng"]
+    M_LNG = 1 / (111_000 * math.cos(math.radians(LAT)))
+
+
+def GATE(key: str) -> str:
+    return f"gate_{P['idp']}{key}"
+
+
+def ROOM(key: str) -> str:
+    return f"room_{P['idp']}{key}"
 
 
 def ll(dx_m: float, dy_m: float) -> tuple[float, float]:
@@ -88,7 +139,7 @@ class Builder:
 
     def nid(self, prefix):
         self._n += 1
-        return f"{prefix}_{self._n:06d}"
+        return f"{prefix}_{P['idp']}{self._n:06d}"
 
     # ---------------------------------------------------------------- events
     def ev(self, pid, sid, ts, source="qr", device=None, ip=None, geo=None, code_age=None, accepted=True,
@@ -111,7 +162,7 @@ class Builder:
             meta = {"ip": campus_ip(), "capturer": captured_by}
         eid = self.nid("evt")
         self.events.append(dict(
-            id=eid, tenant_id=DEFAULT_TENANT_ID, person_id=pid, session_id=sid, ts=ts,
+            id=eid, tenant_id=TENANT, person_id=pid, session_id=sid, ts=ts,
             received_at=received_at or ts + timedelta(seconds=R.randint(1, 4)), source=source,
             source_event_id=None, idempotency_key=f"seed:{eid}", source_metadata=meta, device_fp=device,
             raw_confidence=conf, accepted=accepted, reject_reason=reject,
@@ -123,12 +174,12 @@ class Builder:
         if ts > self.t_now:
             return
         eid = self.nid("ent")
-        self.entries.append(dict(id=eid, tenant_id=DEFAULT_TENANT_ID, person_id=pid, card_id=card, gate_id=gate_id,
+        self.entries.append(dict(id=eid, tenant_id=TENANT, person_id=pid, card_id=card, gate_id=gate_id,
                                  direction=direction, ts=ts, received_at=ts + timedelta(seconds=R.randint(1, 30)),
                                  source="rfid", idempotency_key=f"seed:{eid}"))
 
     def label(self, scenario, kind, desc, persons, days, rules):
-        self.labels.append(dict(scenario=scenario, kind=kind, description=desc, person_ids=sorted(set(persons)),
+        self.labels.append(dict(tenant_id=TENANT, scenario=scenario, kind=kind, description=desc, person_ids=sorted(set(persons)),
                                 days=sorted({str(d) for d in days}), expected_rules=rules))
 
 
@@ -147,21 +198,22 @@ def build() -> Builder:
     for bname, (x, y) in buildings.items():
         for k in range(1, 7):
             la, ln = ll(x + R.uniform(-15, 15), y + R.uniform(-15, 15))
-            b.rooms.append(dict(id=f"room_{bname}{100 + k}", tenant_id=DEFAULT_TENANT_ID, name=f"{bname}-{100 + k}",
-                                building=f"Block {bname}", lat=la, lng=ln))
-    gates = [("gate_main", "Main Gate", (0, -320), True, None), ("gate_north", "North Gate", (60, 360), True, None),
-             ("gate_sports", "Sports Complex Gate", (1100, -650), True, None),
-             ("gate_hostel", "Hostel Gate", (-420, 250), False, "hostel")]
+            b.rooms.append(dict(id=ROOM(f"{bname}{100 + k}"), tenant_id=TENANT, name=f"{bname}-{100 + k}",
+                                building=f"{P['buildings']} {bname}", lat=la, lng=ln))
+    gn = P["gates"]
+    gates = [(GATE("main"), gn[0], (0, -320), True, None), (GATE("north"), gn[1], (60, 360), True, None),
+             (GATE("sports"), gn[2], (1100, -650), True, None),
+             (GATE("hostel"), gn[3], (-420, 250), False, "hostel")]
     for gid, name, (x, y), wired, serves in gates:
         la, ln = ll(x, y)
-        b.gates.append(dict(id=gid, tenant_id=DEFAULT_TENANT_ID, name=name, lat=la, lng=ln, wired=wired,
+        b.gates.append(dict(id=gid, tenant_id=TENANT, name=name, lat=la, lng=ln, wired=wired,
                             serves_residence=serves, status="ok", last_seen=None))
 
     pw = hash_password(get_settings().demo_password)
 
     def person(ext, name, role, dept=None, group=None, residence="day", minor=False):
         pid = b.nid("per")
-        b.persons.append(dict(id=pid, tenant_id=DEFAULT_TENANT_ID, external_id=ext, name=name, role=role,
+        b.persons.append(dict(id=pid, tenant_id=TENANT, external_id=ext, name=name, role=role,
                               department=dept, group_id=group, residence=residence, work_mode="onsite",
                               is_minor=minor, guardian_consent=not minor, biometric_consent=False,
                               ref_face_embedding=None, active=True))
@@ -169,7 +221,7 @@ def build() -> Builder:
 
     def user(pid, email, name, role, dept=None):
         uid = b.nid("usr")
-        b.users.append(dict(id=uid, tenant_id=DEFAULT_TENANT_ID, person_id=pid, email=email, name=name, role=role,
+        b.users.append(dict(id=uid, tenant_id=TENANT, person_id=pid, email=email, name=name, role=role,
                             department=dept, password_hash=pw))
         return uid
 
@@ -183,23 +235,25 @@ def build() -> Builder:
                 return n
 
     # staff
-    admin_pid = person("ADM-001", "Office Admin", "staff")
-    user(admin_pid, "admin@demo.local", "Office Admin", "admin")
-    dean_pid = person("DEAN-001", "Dr. Meera Kulkarni", "staff")
-    user(dean_pid, "dean@demo.local", "Dr. Meera Kulkarni (Dean)", "oversight")
-    for dept in DEPTS:
-        pid = person(f"HOD-{dept}", f"Prof. {rand_name()}", "staff", dept)
-        user(pid, f"admin.{dept.lower()}@demo.local", f"{dept} Dept Admin", "reviewer", dept)
+    dom = P["domain"]
+    title = lambda t, n: f"{t} {n}".strip()
+    admin_pid = person(P["admin"][0], P["admin"][1], "staff")
+    user(admin_pid, f"admin@{dom}", P["admin"][1], "admin")
+    dean_pid = person(P["top"][0], P["top"][1], "staff")
+    user(dean_pid, f"{'dean' if P['mode'] == 'education' else 'head'}@{dom}", P["top"][2], "oversight")
+    for dept in P["depts"]:
+        pid = person(f"HOD-{dept}", title(P["head_title"], rand_name()), "staff", dept)
+        user(pid, f"admin.{dept.lower()}@{dom}", P["reviewer_name"].format(d=dept), "reviewer", dept)
 
     teachers = defaultdict(list)  # dept -> [(pid, uid)]
-    for dept in DEPTS:
+    for dept in P["depts"]:
         for k in range(6):
-            nm = f"Prof. {rand_name()}"
-            pid = person(f"T-{dept}-{k + 1:02d}", nm, "teacher", dept)
-            uid = user(pid, f"t.{dept.lower()}{k + 1}@demo.local", nm, "capturer", dept)
+            nm = title(P["capturer_title"], rand_name())
+            pid = person(f"T-{dept}-{k + 1:02d}", nm, P["capturer_role"], dept)
+            uid = user(pid, f"t.{dept.lower()}{k + 1}@{dom}", nm, "capturer", dept)
             teachers[dept].append((pid, uid))
-            b.devices.append(dict(fingerprint=f"cap-{pid}", tenant_id=DEFAULT_TENANT_ID, kind="capturer_device",
-                                  owner_person_id=pid, user_agent="Teacher laptop", last_seen=None))
+            b.devices.append(dict(fingerprint=f"cap-{pid}", tenant_id=TENANT, kind="capturer_device",
+                                  owner_person_id=pid, user_agent=f"{P['w']['Capturer']} laptop", last_seen=None))
 
     # groups, students, courses
     groups = []  # dict(id, dept, students[], courses[], room, home_gate)
@@ -207,37 +261,39 @@ def build() -> Builder:
     gi = 0
     start_bind = at_local(days[0], 8) - timedelta(days=40)
     student_info = {}
-    for dept in DEPTS:
-        for yr in YEARS:
-            for dv in DIVS:
+    for dept in P["depts"]:
+        for yr in P["years"]:
+            for dv in P["divs"]:
                 gid = f"{dept}-{yr}-{dv}"
                 bname = bkeys[gi % 3]
-                room = f"room_{bname}{101 + gi // 3}"
+                room = ROOM(f"{bname}{101 + gi // 3}")
                 g = {"id": gid, "dept": dept, "students": [], "courses": [], "room": room}
-                for k in range(N_STUDENTS):
+                for k in range(P["per_group"]):
                     nm = rand_name()
-                    roll = f"{2023 if yr == 'TE' else 2024}{dept}{dv}{k + 1:03d}"
-                    hostel = R.random() < 0.18
-                    minor = yr == "SE" and R.random() < 0.25
-                    pid = person(roll, nm, "student", dept, gid, "hostel" if hostel else "day", minor)
-                    user(pid, f"{roll.lower()}@demo.local", nm, "subject", dept)
-                    card = f"CARD-{R.randint(100000, 999999)}-{k}"
+                    roll = (f"{2023 if yr == 'TE' else 2024}{dept}{dv}{k + 1:03d}" if P["mode"] == "education"
+                            else f"NW-{dept}-{yr[0]}{dv}{k + 1:02d}")
+                    hostel = R.random() < P["housing_rate"]
+                    minor = yr == "SE" and R.random() < P["minor_rate"]
+                    pid = person(roll, nm, P["subject_role"], dept, gid, "hostel" if hostel else "day", minor)
+                    user(pid, f"{roll.lower()}@{dom}", nm, "subject", dept)
+                    card = f"{P['idp'].upper()}CARD-{R.randint(100000, 999999)}-{k}"
                     b.cards.append(dict(id=b.nid("crd"), card_id=card, person_id=pid, valid_from=start_bind,
                                         valid_to=None, revoked_reason=None))
-                    fp = f"dev-{R.getrandbits(48):012x}"
-                    b.devices.append(dict(fingerprint=fp, tenant_id=DEFAULT_TENANT_ID, kind="subject_phone",
+                    fp = f"dev-{P['idp']}{R.getrandbits(48):012x}"
+                    b.devices.append(dict(fingerprint=fp, tenant_id=TENANT, kind="subject_phone",
                                           owner_person_id=pid, user_agent="Android", last_seen=None))
                     b.bindings.append(dict(id=b.nid("bnd"), person_id=pid, device_fp=fp, bound_at=start_bind,
                                            unbound_at=None, reason="first_use"))
                     student_info[pid] = {"name": nm, "group": gid, "card": card, "device": fp, "hostel": hostel,
                                          "rate": min(0.98, R.betavariate(9, 1.4)),
-                                         "gate": R.choice(["gate_main", "gate_main", "gate_north"])}
+                                         "gate": R.choice([GATE("main"), GATE("main"), GATE("north")])}
                     g["students"].append(pid)
-                for ci, cname in enumerate(DEPTS[dept]):
+                for ci, cname in enumerate(P["depts"][dept]):
                     cid = b.nid("crs")
-                    code = f"{dept}{2 if yr == 'SE' else 3}{ci + 1:02d}"
+                    code = (f"{dept}{2 if yr == 'SE' else 3}{ci + 1:02d}" if P["mode"] == "education"
+                            else f"{dept}{ci + 1:02d}-{yr[0]}")
                     tpid, tuid = teachers[dept][(ci + (gi % 2)) % 6]
-                    b.courses.append(dict(id=cid, tenant_id=DEFAULT_TENANT_ID, code=f"{code}-{dv}", name=cname,
+                    b.courses.append(dict(id=cid, tenant_id=TENANT, code=f"{code}-{dv}", name=cname,
                                           department=dept, group_id=gid))
                     g["courses"].append({"id": cid, "code": f"{code}-{dv}", "name": cname, "teacher": tpid,
                                          "teacher_user": tuid, "manual": ci == 5})
@@ -259,7 +315,7 @@ def build() -> Builder:
                 c = g["courses"][(si + di) % 6]
                 sid = b.nid("ses")
                 st = at_local(d, hh, mm)
-                s = dict(id=sid, tenant_id=DEFAULT_TENANT_ID, kind="lab" if c["manual"] else "class",
+                s = dict(id=sid, tenant_id=TENANT, kind=P["session_kind"][1] if c["manual"] else P["session_kind"][0],
                          course_id=c["id"], room_id=g["room"], capturer_id=c["teacher"], start_ts=st,
                          end_ts=st + timedelta(minutes=60), remote_allowed=False,
                          capture_mode="manual" if c["manual"] else "qr",
@@ -313,7 +369,7 @@ def build() -> Builder:
         absent_days[v].add(batch_day)
         special[(v, batch_day)]["shared_by"] = pool[0]
     present_days[pool[0]].add(batch_day)
-    b.label("A13", "proxy", "One phone marks 4 classmates within 90 s", pool, [batch_day], ["P2"])
+    b.label("A13", "proxy", f"One phone marks 4 {P['w']['mates']} within 90 s", pool, [batch_day], ["P2"])
 
     # A2 WhatsApp relay
     for p in pick(8):
@@ -359,9 +415,9 @@ def build() -> Builder:
         for v in victims:
             absent_days[v].add(d)
             special[(v, d)]["inflated"] = si
-    b.label("A4", "proxy", f"Teacher marks 7 absent students present in {t_course['code']} roll call",
+    b.label("A4", "proxy", f"{P['w']['Capturer']} marks 7 absent {P['w']['subjects']} present in {t_course['code']} roll call",
             [t_course["teacher"]], [d for d, _ in t_sessions], ["T1"])
-    b.label("A4s", "proxy", "Students falsely marked by teacher (no evidence)", victims, [d for d, _ in t_sessions], ["T1", "C1"])
+    b.label("A4s", "proxy", f"{P['w']['Subjects']} falsely marked by {P['w']['capturer']} (no evidence)", victims, [d for d, _ in t_sessions], ["T1", "C1"])
 
     # A9 overlap
     for p in pick(4):
@@ -398,10 +454,10 @@ def build() -> Builder:
 
     # ---------------- legit look-alikes
     outage_day = day_at(8)
-    b.label("L3", "legit", "North Gate down 08:15–09:45 — students who used it have no entry", [], [outage_day], ["C1"])
+    b.label("L3", "legit", f"{P['gates'][1]} down 08:15–09:45 — {P['w']['subjects']} who used it have no entry", [], [outage_day], ["C1"])
     hostel = [p for p in all_students if student_info[p]["hostel"]]
-    b.label("L4", "legit", "Hostel residents (hostel gate not wired) never have gate scans", hostel, [], ["C1"])
-    b.label("L1", "legit", "Teachers doing roll call on their own laptop", [t for d in teachers.values() for t, _ in d],
+    b.label("L4", "legit", f"{P['w']['housing']} never have gate scans", hostel, [], ["C1"])
+    b.label("L1", "legit", f"{P['w']['Capturer']}s doing roll call on their own laptop", [t for d in teachers.values() for t, _ in d],
             [], ["P2"])
 
     med = pick(8)
@@ -410,7 +466,7 @@ def build() -> Builder:
         span = [d for d in past_days if d0 <= d <= d0 + timedelta(days=3)]
         for d in span:
             absent_days[p].add(d)
-        b.exceptions.append(dict(id=b.nid("exc"), tenant_id=DEFAULT_TENANT_ID, person_id=p, type="medical",
+        b.exceptions.append(dict(id=b.nid("exc"), tenant_id=TENANT, person_id=p, type="medical",
                                  start_ts=at_local(span[0], 0), end_ts=at_local(span[-1], 23, 59), status="approved",
                                  note="Medical certificate submitted", requested_by=None, approved_by="seed",
                                  created_at=at_local(span[0], 8)))
@@ -420,35 +476,35 @@ def build() -> Builder:
         d = R.choice(past_days)
         absent_days[p].add(d)
         special[(p, d)]["od_remote"] = True
-        b.exceptions.append(dict(id=b.nid("exc"), tenant_id=DEFAULT_TENANT_ID, person_id=p, type="od",
+        b.exceptions.append(dict(id=b.nid("exc"), tenant_id=TENANT, person_id=p, type="od",
                                  start_ts=at_local(d, 0), end_ts=at_local(d, 23, 59), status="approved",
-                                 note="Inter-college technical fest (on duty)", requested_by=None, approved_by="seed",
+                                 note=P["w"]["od_text"], requested_by=None, approved_by="seed",
                                  created_at=at_local(d, 7)))
-        b.label("L5o", "legit", f"{student_info[p]['name']} on approved OD, checked in remotely", [p], [d], ["C4", "C1"])
+        b.label("L5o", "legit", f"{student_info[p]['name']} {P['w']['od']}, checked in remotely", [p], [d], ["C4", "C1"])
     late = pick(3)
     for p in late:
         d = R.choice(past_days)
         present_days[p].add(d)
         special[(p, d)]["late_permitted"] = True
         s0, _ = sess[(student_info[p]["group"], d, 5)]
-        b.exceptions.append(dict(id=b.nid("exc"), tenant_id=DEFAULT_TENANT_ID, person_id=p, type="late_permitted",
+        b.exceptions.append(dict(id=b.nid("exc"), tenant_id=TENANT, person_id=p, type="late_permitted",
                                  start_ts=s0["start_ts"], end_ts=s0["end_ts"] + timedelta(minutes=30), status="approved",
-                                 note="Permitted to mark after lab", requested_by=None, approved_by="seed",
+                                 note=P["w"]["late_text"], requested_by=None, approved_by="seed",
                                  created_at=s0["start_ts"]))
         b.label("L11", "legit", f"{student_info[p]['name']} marked late with permission", [p], [d], ["P5"])
     phones = pick(10)
     for p in phones:
         d = R.choice(past_days[2:-2])
-        newfp = f"dev-{R.getrandbits(48):012x}"
+        newfp = f"dev-{P['idp']}{R.getrandbits(48):012x}"
         for bd in b.bindings:
             if bd["person_id"] == p:
                 bd["unbound_at"] = at_local(d, 7)
         b.bindings.append(dict(id=b.nid("bnd"), person_id=p, device_fp=newfp, bound_at=at_local(d, 7),
                                unbound_at=None, reason="rebind"))
-        b.devices.append(dict(fingerprint=newfp, tenant_id=DEFAULT_TENANT_ID, kind="subject_phone",
+        b.devices.append(dict(fingerprint=newfp, tenant_id=TENANT, kind="subject_phone",
                               owner_person_id=p, user_agent="Android", last_seen=None))
         student_info[p]["new_device"] = (d, newfp)
-    b.label("L9", "legit", "Students who changed phones mid-month", phones, [], ["DB1", "P2"])
+    b.label("L9", "legit", f"{P['w']['Subjects']} who changed phones mid-month", phones, [], ["DB1", "P2"])
     friends = [p for g in groups for c in g["clusters"] for p in c if p not in taken]
     b.label("L7", "legit", "Friend clusters who always arrive and sit together", friends, [], ["B1", "P2"])
 
@@ -458,7 +514,7 @@ def build() -> Builder:
         d = day_at(4 + k * 7)
         s0, _ = sess[(groups[k]["id"], d, 2)]
         old = s0["room_id"]
-        new = "room_C106" if not old.startswith("room_C") else "room_A106"
+        new = ROOM("C106") if not old.startswith(ROOM("C")) else ROOM("A106")
         s0["room_id"] = new
         b.changes.append(dict(id=b.nid("chg"), session_id=s0["id"], type="room", payload={"old": old, "new": new,
                               "note": "Projector not working"}, by_user=None, at=s0["start_ts"] - timedelta(minutes=30)))
@@ -508,7 +564,7 @@ def build() -> Builder:
                     continue
                 gate = info["gate"]
                 ts_in = base
-                if cutoff_outage and gate == "gate_north" and cutoff_outage[0] <= ts_in <= cutoff_outage[1]:
+                if cutoff_outage and gate == GATE("north") and cutoff_outage[0] <= ts_in <= cutoff_outage[1]:
                     pass  # gate down: scan lost
                 elif R.random() < 0.975:
                     b.entry(p, info["card"], gate, ts_in)
@@ -550,7 +606,7 @@ def build() -> Builder:
                     sp = special.get((p, d), {})
                     if sp.get("card_far") and si == 1:
                         info = student_info[p]
-                        b.entry(p, info["card"], "gate_sports", ts + timedelta(seconds=R.randint(30, 90)))
+                        b.entry(p, info["card"], GATE("sports"), ts + timedelta(seconds=R.randint(30, 90)))
                     if sp.get("mark_leave") and si == 2:
                         b.entry(p, student_info[p]["card"], student_info[p]["gate"],
                                 s["start_ts"] + timedelta(minutes=22), "out")
@@ -595,7 +651,7 @@ def build() -> Builder:
             # card only (C5): card scanned, owner attends nothing
             for p in g["students"]:
                 if special.get((p, d), {}).get("card_only"):
-                    b.entry(p, student_info[p]["card"], "gate_main", at_local(d, 8, R.randint(25, 50)))
+                    b.entry(p, student_info[p]["card"], GATE("main"), at_local(d, 8, R.randint(25, 50)))
 
     # mark-and-leave: drop the person's marks after leaving (sessions 3..5)
     leave = {(p, d) for (p, d), sp in special.items() if sp.get("mark_leave")}
@@ -607,8 +663,8 @@ def build() -> Builder:
             and e["ts"] > at_local(sess_day[e["session_id"]][0], 12, 0))]
 
     # A11: ERP import 3 days late
-    bid = "bat_seed_erp"
-    b.batches.append(dict(id=bid, tenant_id=DEFAULT_TENANT_ID, source="csv", filename="erp_correction_week2.csv",
+    bid = f"bat_{P['idp']}seed_erp"
+    b.batches.append(dict(id=bid, tenant_id=TENANT, source="csv", filename="erp_correction_week2.csv",
                           rows_total=len(a11) * 2, rows_ok=len(a11) * 2, rows_err=0, rows_dup=0, status="done",
                           created_by=None, created_at=at_local(a11_day, 18) + timedelta(days=3)))
     for p in a11:
@@ -620,10 +676,10 @@ def build() -> Builder:
 
     # data quality: revoked card still being used
     rv = R.choice(day_scholars)
-    b.cards.append(dict(id=b.nid("crd"), card_id="CARD-LOST-0001", person_id=rv, valid_from=start_bind,
+    b.cards.append(dict(id=b.nid("crd"), card_id=f"{P['idp'].upper()}CARD-LOST-0001", person_id=rv, valid_from=start_bind,
                         valid_to=at_local(day_at(5), 9), revoked_reason="reported lost"))
-    b.errors.append(dict(tenant_id=DEFAULT_TENANT_ID, batch_id=None, source="rfid",
-                         raw={"card_id": "CARD-LOST-0001", "gate_id": "gate_main"},
+    b.errors.append(dict(tenant_id=TENANT, batch_id=None, source="rfid",
+                         raw={"card_id": f"{P['idp'].upper()}CARD-LOST-0001", "gate_id": GATE("main")},
                          error="Card not assigned / revoked", at=at_local(day_at(9), 8, 41)))
     return b
 
@@ -637,7 +693,19 @@ def reset_db(db):
     db.commit()
 
 
-def main(reset: bool = True, detect: bool = True):
+def _insert(db, b):
+    for model, rows in [(Room, b.rooms), (Gate, b.gates), (Person, b.persons), (User, b.users),
+                        (Course, b.courses), (Enrollment, b.enrollments), (Session, b.sessions),
+                        (SessionChange, b.changes), (CardAssignment, b.cards), (Device, b.devices),
+                        (DeviceBinding, b.bindings), (LeaveException, b.exceptions), (IngestBatch, b.batches),
+                        (AttendanceEvent, b.events), (EntryLog, b.entries), (IngestError, b.errors),
+                        (SeedLabel, b.labels)]:
+        for i in range(0, len(rows), 5000):
+            db.execute(insert(model), rows[i:i + 5000])
+    db.commit()
+
+
+def main(reset: bool = True, detect: bool = True, profiles: tuple = ("education", "organization")):
     t0 = time.time()
     from backend.core.db import init_db
     init_db()
@@ -645,30 +713,28 @@ def main(reset: bool = True, detect: bool = True):
     try:
         if reset:
             reset_db(db)
-        db.add(Tenant(id=DEFAULT_TENANT_ID, name="Demo Institute of Technology", mode="education",
-                      timezone=get_settings().tenant_timezone, config={}))
-        db.commit()
-        b = build()
-        print(f"built in {time.time() - t0:.1f}s: {len(b.persons)} people, {len(b.sessions)} sessions, "
-              f"{len(b.events)} events, {len(b.entries)} gate scans, {len(b.labels)} labels")
-        for model, rows in [(Room, b.rooms), (Gate, b.gates), (Person, b.persons), (User, b.users),
-                            (Course, b.courses), (Enrollment, b.enrollments), (Session, b.sessions),
-                            (SessionChange, b.changes), (CardAssignment, b.cards), (Device, b.devices),
-                            (DeviceBinding, b.bindings), (LeaveException, b.exceptions), (IngestBatch, b.batches),
-                            (AttendanceEvent, b.events), (EntryLog, b.entries), (IngestError, b.errors),
-                            (SeedLabel, b.labels)]:
-            for i in range(0, len(rows), 5000):
-                db.execute(insert(model), rows[i:i + 5000])
-        db.commit()
-        print(f"inserted in {time.time() - t0:.1f}s")
+        built = []
+        for name in profiles:
+            use_profile(name)
+            if db.get(Tenant, TENANT):
+                raise SystemExit(f"{P['name']} ({TENANT}) is already in the database. Run with --yes to reload everything.")
+            db.add(Tenant(id=TENANT, name=P["name"], mode=P["mode"], timezone=get_settings().tenant_timezone,
+                          config={} if name == "education" else {"campus": P["campus"]}))
+            db.flush()  # committed together with the data below, so a failed load leaves nothing behind
+            b = build()
+            print(f"[{name}] built in {time.time() - t0:.1f}s: {len(b.persons)} people, {len(b.sessions)} sessions, "
+                  f"{len(b.events)} events, {len(b.entries)} gate scans, {len(b.labels)} labels")
+            _insert(db, b)
+            print(f"[{name}] inserted in {time.time() - t0:.1f}s")
+            built.append((TENANT, b))
         if detect:
             from backend.detection import engine, ml
-            days = sorted({local_date(s["start_ts"]) for s in b.sessions})
-            engine.evaluate_range(db, DEFAULT_TENANT_ID, days[0], days[-1], log=lambda m: None)
-            print(f"rules done in {time.time() - t0:.1f}s")
-            res = ml.run_nightly(db, DEFAULT_TENANT_ID, days[0], days[-1])
-            db.commit()
-            print(f"ml done in {time.time() - t0:.1f}s: {res}")
+            for tenant, b in built:
+                days = sorted({local_date(s["start_ts"]) for s in b.sessions})
+                engine.evaluate_range(db, tenant, days[0], days[-1], log=lambda m: None)
+                res = ml.run_nightly(db, tenant, days[0], days[-1])
+                db.commit()
+                print(f"[{tenant}] detection done in {time.time() - t0:.1f}s: {res}")
             from backend.detection import risk_model
             risk_model.train(db)
             print(f"risk model trained in {time.time() - t0:.1f}s")
@@ -681,8 +747,12 @@ def main(reset: bool = True, detect: bool = True):
 
 
 if __name__ == "__main__":
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    if only and only not in PROFILES:
+        sys.exit(f"--only must be one of: {', '.join(PROFILES)}")
     # The database is shared (Supabase): a reset erases everyone's data, so ask for --yes when data exists.
-    if "--no-reset" not in sys.argv and "--yes" not in sys.argv:
+    # --only adds one dataset next to what is there and erases nothing.
+    if not only and "--no-reset" not in sys.argv and "--yes" not in sys.argv:
         from sqlalchemy import inspect, text as _t
         from backend.core.db import engine
         if inspect(engine).has_table("person"):
@@ -690,7 +760,8 @@ if __name__ == "__main__":
                 n = c.execute(_t("SELECT count(*) FROM person")).scalar()
             if n:
                 sys.exit(f"The database already holds {n} people. Seeding ERASES ALL DATA in the shared database "
-                         f"and loads a fresh demo month.\nIf you really mean it, run again with --yes.")
+                         f"and loads fresh demo data.\nIf you really mean it, run again with --yes.")
     if "--days" in sys.argv:
         N_DAYS = max(5, int(sys.argv[sys.argv.index("--days") + 1]))
-    main(reset="--no-reset" not in sys.argv, detect="--no-detect" not in sys.argv)
+    main(reset=not only and "--no-reset" not in sys.argv, detect="--no-detect" not in sys.argv,
+         profiles=(only,) if only else tuple(PROFILES))

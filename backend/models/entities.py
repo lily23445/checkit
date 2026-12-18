@@ -344,6 +344,7 @@ class SeedLabel(Base):
     """Ground truth for planted scenarios in the synthetic dataset (used for live precision/recall)."""
     __tablename__ = "seed_label"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[str | None] = mapped_column(ForeignKey("tenant.id"), nullable=True, index=True)
     scenario: Mapped[str] = mapped_column(String(10))  # A1..A15 proxy, L1..L17 legit
     kind: Mapped[str] = mapped_column(String(10))  # proxy | legit
     description: Mapped[str] = mapped_column(Text)

@@ -1,45 +1,70 @@
 {
-  "trained_at": "2026-12-18T17:22:22.963684+00:00",
-  "cases": 261,
-  "positives": 198,
+  "trained_at": "2026-12-18T20:18:55.736638+00:00",
+  "cases": 517,
+  "positives": 374,
   "label_sources": {
-    "reviewer": 0,
-    "ground_truth": 198,
-    "unlabelled_noise": 63
+    "reviewer": 2,
+    "ground_truth": 372,
+    "unlabelled_noise": 143
   },
-  "test_cases": 78,
-  "test_positives": 61,
+  "test_cases": 131,
+  "test_positives": 94,
   "model": {
-    "roc_auc": 1.0,
-    "avg_precision": 1.0,
-    "precision_at_k": 1.0
+    "roc_auc": 0.99,
+    "avg_precision": 0.995,
+    "precision_at_k": 0.979
   },
   "rules_only": {
-    "roc_auc": 0.663,
-    "avg_precision": 0.906,
+    "roc_auc": 0.656,
+    "avg_precision": 0.86,
     "precision_at_k": 0.787
   },
-  "k": 61,
+  "k": 94,
   "model_without_history": {
-    "roc_auc": 0.993,
-    "avg_precision": 0.996,
-    "precision_at_k": 0.984
+    "roc_auc": 0.968,
+    "avg_precision": 0.982,
+    "precision_at_k": 0.979
   },
   "top_features": [
     {
       "feature": "weak_share_day",
       "label": "weak evidence that day",
-      "importance": 0.0169
+      "importance": 0.0411
     },
     {
       "feature": "prior_flag_days",
       "label": "flagged on other days",
-      "importance": 0.0103
+      "importance": 0.0379
     },
     {
       "feature": "max_severity",
       "label": "severity",
-      "importance": 0.0018
+      "importance": 0.017
+    },
+    {
+      "feature": "present_day",
+      "label": "classes marked that day",
+      "importance": 0.0043
+    },
+    {
+      "feature": "gate_entries_day",
+      "label": "gate entries that day",
+      "importance": 0.0033
+    },
+    {
+      "feature": "attendance_rate",
+      "label": "overall attendance",
+      "importance": 0.002
+    },
+    {
+      "feature": "sig_C1",
+      "label": "Present in class but no campus entry",
+      "importance": 0.0012
+    },
+    {
+      "feature": "n_flags",
+      "label": "number of signals",
+      "importance": 0.0001
     }
   ]
 }

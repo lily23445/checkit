@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.core.db import init_db
+from backend.core import tenant_filter  # noqa: F401  (limits every signed-in request to its own institution)
 
 from backend.routes import analytics, auth, automation, capture, events, flags, misc, passkeys, people, reports, sessions, setup
 

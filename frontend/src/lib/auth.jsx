@@ -15,4 +15,10 @@ export function AuthProvider({ children }) {
 }
 
 export const useAuth = () => useContext(Ctx)
-export const useMode = () => useModeChoice(useContext(Ctx)?.tenant?.mode || 'education')
+// Signed in: the mode is the institution's own (a college is always education, a company always organization).
+// Signed out (landing, login): the audience the visitor picked.
+export const useMode = () => {
+  const tenantMode = useContext(Ctx)?.tenant?.mode
+  const choice = useModeChoice()
+  return tenantMode || choice
+}
