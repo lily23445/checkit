@@ -11,8 +11,14 @@ if not _url.startswith("postgresql"):
     raise SystemExit(
         "DATABASE_URL must point at PostgreSQL (Supabase). Put the Session pooler connection string in .env, e.g.\n"
         "DATABASE_URL=postgresql+psycopg://postgres.<project-ref>:<password>@aws-1-ap-south-1.pooler.supabase.com:5432/postgres")
-engine = create_engine(_url, pool_pre_ping=True, pool_recycle=300,
-                       pool_size=_settings.db_pool_size, max_overflow=_settings.db_max_overflow)
+# After a Wi-Fi drop, connections must fail fast and be replaced, not hang: a hung connection holds a
+# worker thread, and once they are all held every page (even sign-in) waits forever until a restart.
+# connect_timeout caps a new connection; TCP keepalives notice a dead one within ~1 min; pool_timeout
+# makes a request give up with an error instead of queueing forever; pre_ping swaps out stale ones.
+engine = create_engine(_url, pool_pre_ping=True, pool_recycle=300, pool_timeout=15,
+                       pool_size=_settings.db_pool_size, max_overflow=_settings.db_max_overflow,
+                       connect_args={"connect_timeout": 10, "keepalives": 1, "keepalives_idle": 30,
+                                     "keepalives_interval": 10, "keepalives_count": 3})
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
