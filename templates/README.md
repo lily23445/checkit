@@ -19,3 +19,5 @@ Rules that trip people up:
 Not CSV (set in the app instead): campus location and trusted Wi-Fi (Settings), leave / on-duty (Leave & on-duty page), live gate scans (signed webhook, see `tools/send_rfid.py`).
 
 `sample_register.png` is a demo photo for **Take attendance → Register photo**. It covers 40 students of EXTC303-B with 7 absent, one row missing and one roll number written with a letter O. Regenerate it for any class with `tools/make_sample_register.ps1`.
+
+For a full demo dataset (30 people, a week's timetable, gate scans, planted irregularities) see [`../demo-pack/`](../demo-pack/README.md).
