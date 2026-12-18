@@ -137,4 +137,17 @@ async def webhook(source: str, request: Request, db: DbSession = Depends(get_db)
         items = adapter.parse(json.loads(raw))
     except (ValueError, KeyError) as exc:
         raise HTTPException(422, f"Cannot parse payload: {exc}")
-    return _process(db, items, DEFAULT_TENANT_ID)
+    # A gate belongs to one institution, so a scan is filed under its gate's tenant; scans from a company's
+    # gate must not land in (and be rejected by) the college. Other webhook items keep the default tenant.
+    by_tenant: dict[str, list] = {}
+    for it in items:
+        gate = db.get(Gate, it.gate_id) if isinstance(it, EntryLogIn) else None
+        by_tenant.setdefault(gate.tenant_id if gate else DEFAULT_TENANT_ID, []).append(it)
+    if len(by_tenant) <= 1:
+        return _process(db, items, next(iter(by_tenant), DEFAULT_TENANT_ID))
+    total = {"created": 0, "duplicate": 0, "error": 0}
+    for tenant_id, group in by_tenant.items():
+        part = _process(db, group, tenant_id)
+        for k in total:
+            total[k] += part[k]
+    return total

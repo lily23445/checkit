@@ -98,7 +98,7 @@ def ingest_entry(db: DbSession, tenant_id: str, ent: EntryLogIn, bounce_s: int =
                  ) -> tuple[EntryLog | None, str]:
     ts = to_utc(ent.ts)
     gate = db.get(Gate, ent.gate_id)
-    if gate is None:
+    if gate is None or gate.tenant_id != tenant_id:
         log_error(db, tenant_id, ent.source, ent.model_dump(mode="json"), "Unknown gate")
         return None, "error"
     person = resolve_person(db, tenant_id, person_id=ent.person_id, card_id=ent.card_id, at=ts)

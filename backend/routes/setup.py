@@ -46,7 +46,7 @@ async def upload_roster(file: UploadFile = File(...), db: DbSession = Depends(ge
     for i, r in enumerate(rows, start=2):
         try:
             ext = r["person_id"].strip()
-            p = db.execute(select(Person).where(Person.external_id == ext)).scalar()
+            p = db.execute(select(Person).where(Person.tenant_id == user.tenant_id, Person.external_id == ext)).scalar()
             if p is None:
                 p = Person(id=new_id("per"), tenant_id=user.tenant_id, external_id=ext, name=r["name"].strip(),
                            role=r.get("role", "student").strip() or "student")
@@ -57,7 +57,7 @@ async def upload_roster(file: UploadFile = File(...), db: DbSession = Depends(ge
             p.residence = r.get("residence") or p.residence or "day"
             db.flush()
             if r.get("card_id"):
-                if not db.execute(select(CardAssignment).where(CardAssignment.card_id == r["card_id"],
+                if not db.execute(select(CardAssignment).where(CardAssignment.card_id == r["card_id"].strip(),
                                                                CardAssignment.person_id == p.id)).scalar():
                     db.add(CardAssignment(card_id=r["card_id"].strip(), person_id=p.id, valid_from=now()))
             email = (r.get("email") or f"{ext.lower()}@demo.local").strip().lower()
@@ -82,17 +82,22 @@ async def upload_timetable(file: UploadFile = File(...), db: DbSession = Depends
     ok, errs = 0, []
     for i, r in enumerate(rows, start=2):
         try:
-            course = db.execute(select(Course).where(Course.code == r["course_code"].strip())).scalar()
+            course = db.execute(select(Course).where(Course.tenant_id == user.tenant_id,
+                                                     Course.code == r["course_code"].strip())).scalar()
             if course is None:
                 course = Course(id=new_id("crs"), tenant_id=user.tenant_id, code=r["course_code"].strip(),
                                 name=r.get("course_name") or r["course_code"].strip())
                 db.add(course)
                 db.flush()
-            room = db.execute(select(Room).where(Room.name == r["room"].strip())).scalar()
-            cap = db.execute(select(Person).where(Person.external_id == (r.get("capturer_id") or "").strip())).scalar()
+            room = db.execute(select(Room).where(Room.tenant_id == user.tenant_id, Room.name == r["room"].strip())).scalar()
+            cap = db.execute(select(Person).where(Person.tenant_id == user.tenant_id,
+                                                  Person.external_id == (r.get("capturer_id") or "").strip())).scalar()
             from datetime import datetime
             sid = r.get("session_id") or new_id("ses")
-            s = db.get(Session, sid) or Session(id=sid, tenant_id=user.tenant_id)
+            s = db.get(Session, sid)
+            if s is not None and s.tenant_id != user.tenant_id:
+                raise ValueError(f"session_id {sid} is already used by another institution")
+            s = s or Session(id=sid, tenant_id=user.tenant_id)
             s.kind = r.get("kind") or "class"
             s.course_id, s.room_id = course.id, room.id if room else None
             s.capturer_id = cap.id if cap else None
@@ -100,7 +105,7 @@ async def upload_timetable(file: UploadFile = File(...), db: DbSession = Depends
             s.title = f"{course.code} {course.name}"
             db.merge(s)
             for ext in (r.get("enrolled_person_ids") or "").split():
-                p = db.execute(select(Person).where(Person.external_id == ext)).scalar()
+                p = db.execute(select(Person).where(Person.tenant_id == user.tenant_id, Person.external_id == ext)).scalar()
                 if p and not db.execute(select(Enrollment).where(Enrollment.person_id == p.id,
                                                                  Enrollment.course_id == course.id)).scalar():
                     db.add(Enrollment(person_id=p.id, course_id=course.id))
@@ -278,7 +283,10 @@ class SimGateIn(BaseModel):
 def simulate_gate(body: SimGateIn, request: Request, db: DbSession = Depends(get_db),
                   user: User = Depends(require("admin"))):
     """Demo: push signed RFID webhook calls as if the gate controller sent them (goes through the real webhook)."""
-    gate = db.get(Gate, body.gate_id) if body.gate_id else db.execute(select(Gate).where(Gate.wired.is_(True))).scalars().first()
+    gate = db.get(Gate, body.gate_id) if body.gate_id else db.execute(select(Gate).where(
+        Gate.tenant_id == user.tenant_id, Gate.wired.is_(True))).scalars().first()
+    if gate is None or gate.tenant_id != user.tenant_id:
+        raise HTTPException(404, "No wired gate found for your institution.")
     scans = []
     for pid in body.person_ids:
         card = db.execute(select(CardAssignment).where(CardAssignment.person_id == pid,
