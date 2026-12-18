@@ -1,3 +1,4 @@
+from uuid import uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
@@ -7,7 +8,7 @@ from backend.core.db import get_db
 from backend.core.security import current_user, require
 from backend.core.tenancy import tenant_config
 from backend.core.timeutil import now
-from backend.models import AttendanceEvent, Enrollment, QrSession, Session, User
+from backend.models import AttendanceEvent, Enrollment, Person, QrSession, Session, User
 from backend.schemas import ManualMarkIn, PortalCheckinIn, QrScanIn
 from backend.services import capture, qr
 from backend.services.geo import client_ip
@@ -151,8 +152,32 @@ def register_confirm(body: dict, db: DbSession = Depends(get_db), user: User = D
     from backend.services.ingest import ingest_event
     s = _own_session(db, user, body.get("session_id", ""))
     enrolled = {r["person_id"] for r in _roster(db, s)}
+    rows = list(body.get("rows", []))
+    added = 0
+    for ns in body.get("new_students", []):
+        ext_id = (ns.get("external_id") or "").strip()[:80]
+        name = (ns.get("name") or ext_id).strip()[:200]
+        if not ext_id or ext_id.upper().startswith("NEW-"):
+            # No roll number on the sheet: give a unique id, so two "NEW-1"s are never merged into one person.
+            ext_id = f"NEW-{uuid4().hex[:8].upper()}"
+        if not name:
+            continue
+        person = db.execute(select(Person).where(Person.tenant_id == user.tenant_id, Person.external_id == ext_id)).scalar_one_or_none()
+        if not person:
+            person = Person(id=f"per_{uuid4().hex[:10]}", tenant_id=user.tenant_id, external_id=ext_id, name=name, role="student", active=True)
+            db.add(person)
+            db.flush()
+            added += 1
+        if person.id not in enrolled and s.course_id:
+            exists_enr = db.execute(select(Enrollment).where(Enrollment.person_id == person.id, Enrollment.course_id == s.course_id)).scalar_one_or_none()
+            if not exists_enr:
+                db.add(Enrollment(person_id=person.id, course_id=s.course_id))
+                db.flush()
+        enrolled.add(person.id)
+        if ns.get("status") == "present":
+            rows.append({"person_id": person.id, "status": "present", "match_score": 1.0, "edited": True})
     created = 0
-    for r in body.get("rows", []):
+    for r in rows:
         if r.get("status") != "present" or r.get("person_id") not in enrolled:
             continue
         ev = EventIn(person_id=r["person_id"], session_id=s.id, ts=now(), source="ocr",
@@ -167,9 +192,9 @@ def register_confirm(body: dict, db: DbSession = Depends(get_db), user: User = D
                                                         AttendanceEvent.processed_at.is_(None))).scalars())
     after_ingest(db, user.tenant_id, evs)
     audit.record(db, tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name, action="register.confirm",
-                 target_type="session", target_id=s.id, after={"present_rows": created})
+                 target_type="session", target_id=s.id, after={"present_rows": created, "students_added": added})
     db.commit()
-    return {"ok": True, "created": created}
+    return {"ok": True, "created": created, "added": added}
 
 
 @router.get("/live-sessions")
