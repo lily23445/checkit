@@ -629,11 +629,7 @@ def reset_db(db):
               "entry_log", "leave_exception", "session_change", "qr_session", "device_binding", "device",
               "card_assignment", "enrollment", "session", "course", "room", "gate", "ingest_error", "ingest_batch",
               "app_user", "person", "tenant"]
-    if db.get_bind().dialect.name == "postgresql":
-        db.execute(text("TRUNCATE " + ", ".join(tables) + " CASCADE"))
-    else:
-        for t in tables:
-            db.execute(text(f"DELETE FROM {t}"))
+    db.execute(text("TRUNCATE " + ", ".join(tables) + " RESTART IDENTITY CASCADE"))
     db.commit()
 
 
@@ -681,4 +677,14 @@ def main(reset: bool = True, detect: bool = True):
 
 
 if __name__ == "__main__":
+    # The database is shared (Supabase): a reset erases everyone's data, so ask for --yes when data exists.
+    if "--no-reset" not in sys.argv and "--yes" not in sys.argv:
+        from sqlalchemy import inspect, text as _t
+        from backend.core.db import engine
+        if inspect(engine).has_table("person"):
+            with engine.connect() as c:
+                n = c.execute(_t("SELECT count(*) FROM person")).scalar()
+            if n:
+                sys.exit(f"The database already holds {n} people. Seeding ERASES ALL DATA in the shared database "
+                         f"and loads a fresh demo month.\nIf you really mean it, run again with --yes.")
     main(reset="--no-reset" not in sys.argv, detect="--no-detect" not in sys.argv)

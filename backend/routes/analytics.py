@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
@@ -211,3 +212,30 @@ def ml_train(user: User = Depends(require("admin", "oversight"))):
             _train_state["running"] = False
     threading.Thread(target=job, daemon=True).start()
     return {"started": True}
+
+
+@router.get("/alarms")
+def alarms(day: str | None = None, db: DbSession = Depends(get_db), user: User = Depends(require(*STAFF))):
+    """System self-check: sudden rule spikes or attendance collapses that point to a broken feed or setting."""
+    from backend.services.health import spike_alarms
+    d = date.fromisoformat(day) if day else _latest_day_with_data(db)
+    return {"day": str(d), "alarms": spike_alarms(db, user.tenant_id, d)}
+
+
+class WhatIfIn(BaseModel):
+    config: dict  # partial tenant config, e.g. {"rules": {"Q2": {"late_code_age_s": 40}}}
+    days: int = 7
+
+
+@router.post("/whatif")
+def whatif(body: WhatIfIn, db: DbSession = Depends(get_db), user: User = Depends(require("admin", "oversight"))):
+    """Preview how many flags proposed thresholds would raise over recent days. Nothing is saved."""
+    from backend.services.health import whatif as run
+    return run(db, user.tenant_id, body.config, _latest_day_with_data(db), max(1, min(body.days, 14)))
+
+
+@router.get("/identity-check")
+def identity_check(days: int = 30, db: DbSession = Depends(get_db),
+                   user: User = Depends(require("admin", "reviewer", "oversight"))):
+    from backend.services.identity import identity_check as run
+    return run(db, user.tenant_id, max(7, min(days, 120)))

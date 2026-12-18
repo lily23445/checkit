@@ -10,7 +10,7 @@ It cross-references sources, flags irregularities with evidence, and leaves ever
 .\start.ps1
 ```
 
-On the first run this creates `.venv`, installs dependencies, seeds the demo month (~30 s), then serves:
+Before the first run, copy `.env.example` to `.env` and set `DATABASE_URL` to the team's Supabase connection string (Supabase → Connect → Session pooler). The first run creates `.venv` and installs dependencies, then serves:
 
 - App: http://localhost:5173  (API on :8000, proxied under `/api`)
 - Sign in from the role switcher (Admin, Dean, Dept admins, Teachers, any student). Every seeded account's password is `demo1234` (test value only).
@@ -19,12 +19,11 @@ Manual steps if you prefer:
 
 ```powershell
 python -m venv .venv; .\.venv\Scripts\pip install -r backend\requirements.txt
-$env:PYTHONPATH="."; .\.venv\Scripts\python -m seed.synthetic_data
 .\.venv\Scripts\python -m uvicorn backend.main:app --port 8000
 cd frontend; npm install; npx vite --host
 ```
 
-The database is SQLite (`checkit.db`) by default. For PostgreSQL, set `DATABASE_URL=postgresql+psycopg://…` in `.env` (or run `docker compose up`, which also starts Redis + Celery worker/beat when `PROCESSING_MODE=celery`).
+Data lives in a shared Supabase (PostgreSQL) database; there is no local database. To load a fresh demo month into an **empty** database, run `$env:PYTHONPATH="."; .\.venv\Scripts\python -m seed.synthetic_data`. On a database that already has data it refuses unless you add `--yes`, because it erases everything for the whole team.
 
 ## Phones in the room
 
@@ -57,6 +56,14 @@ The database is SQLite (`checkit.db`) by default. For PostgreSQL, set `DATABASE_
 | Hash-chained audit log | `backend/core/audit.py` |
 | Synthetic month + planted ground truth | `seed/synthetic_data.py` |
 | Checks | `tools/eval_report.py`, `tools/live_demo_test.py`, `tools/send_rfid.py` |
+| Student attendance planner (classes to attend / can miss, what-if slider) | `backend/services/planner.py`, `AttendancePlanner.jsx` (My attendance) |
+| Monthly wrap-up email to HOD / HR (+ defaulter CSV), daily reviewer digest | `backend/services/monthly_report.py`, `digest.py`, `scheduler.py` (Reports) |
+| Event calendar: strike / rain / festival days excuse absences | `CalendarEvent`, `/api/calendar` (Leave & on-duty) |
+| System alarms (rule spikes, attendance collapse) + what-if threshold preview | `backend/services/health.py` (Overview, Settings) |
+| Evidence pack export (summary, events, audit trail, SHA-256 manifest) | `backend/services/evidence_pack.py` (case → Evidence pack) |
+| Duplicate and ghost identity check | `backend/services/identity.py` (Settings) |
+| Late and left-early tracking (gate exit during class) | `attendance_record.py` (`left_early` signal) |
+| Unit tests + merge check | `tests/`, `.\scripts\check.ps1`, `.github/workflows/ci.yml`, `MERGING.md` |
 
 Measured on the seeded data: **37/39 planted proxy scenarios caught**, and 13 of 14 legitimate look-alikes produced no false alarm (one friend pair trips the buddy rule).
 Core rules (shared device, impossible travel, overlap, teacher inflation, relay, buddy, geofence) have 83–100% precision.

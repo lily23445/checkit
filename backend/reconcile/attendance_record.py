@@ -29,6 +29,21 @@ def strength_of(score: float) -> str:
     return "none"
 
 
+def left_early_at(ctx: DayContext, pid: str, s, first):
+    """Time of a gate exit during class (after they marked, more than N minutes before the end) with no
+    re-entry before the class ended; None if they stayed."""
+    margin = timedelta(minutes=ctx.cfg.get("early_leave_minutes", 10))
+    out_at = None
+    for x in getattr(ctx, "ent_by_person", {}).get(pid, []):
+        if x.ts <= max(first, s.start_ts) or x.ts >= s.end_ts:
+            continue
+        if x.direction == "out" and x.ts < s.end_ts - margin:
+            out_at = out_at or x.ts
+        elif x.direction == "in" and out_at:
+            out_at = None
+    return out_at
+
+
 def compute(ctx: DayContext, db: DbSession, only_sessions: set | None = None) -> int:
     t = now()
     grace = timedelta(minutes=ctx.cfg["grace_minutes"])
@@ -99,11 +114,15 @@ def compute(ctx: DayContext, db: DbSession, only_sessions: set | None = None) ->
                 first = min(e.ts for e in pe)
                 subject_captured = any(e.source in ("qr", "portal", "face", "biometric") for e in pe)
                 status = "late" if subject_captured and first > s.start_ts + grace else "present"
+                left = left_early_at(ctx, pid, s, first)
+                if left:
+                    signals["left_early"] = True
+                    signals["left_at"] = left.isoformat()
                 if (pid, sid) in disputed:
                     status = "disputed"
             else:
                 first = None
-                if exc:
+                if exc or ctx.calendar_for(s):
                     status = "excused"
                 elif ended:
                     status = "absent"

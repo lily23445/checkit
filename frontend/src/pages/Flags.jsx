@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowUpRight, Check, ChevronDown, Inbox, RotateCcw, Search, ShieldCheck, X } from 'lucide-react'
-import { api } from '../lib/api'
+import { AlertTriangle, ArrowUpRight, Check, ChevronDown, FileArchive, Inbox, RotateCcw, Search, ShieldCheck, X } from 'lucide-react'
+import { api, download } from '../lib/api'
 import { DISMISS, RULES, fmtDate, fmtDateTime, ruleName } from '../lib/format'
 import { useMode } from '../lib/auth'
 import { L } from '../lib/format'
@@ -231,6 +231,8 @@ function CaseDetail({ id, mlScore, onChange, onNext }) {
           {c.status !== 'open' && <StatusBadge s={c.status} />}
           <RiskChip v={c.ml_score ?? mlScore} />
           <span className="text-xs text-zinc-400">{c.day ? fmtDate(c.day) : 'Pattern across several weeks'} · {c.flag_count} signal{c.flag_count > 1 ? 's' : ''} · {Math.round(c.confidence * 100)}% combined confidence</span>
+          <button type="button" onClick={() => download(`/api/cases/${id}/evidence-pack`, `evidence_${id}.zip`)}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"><FileArchive className="h-3.5 w-3.5" />Evidence pack</button>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {c.people.map(p => (

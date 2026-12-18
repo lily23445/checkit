@@ -163,8 +163,10 @@ class SourceConfigIn(BaseModel):
 @router.get("/source-config")
 def get_config(db: DbSession = Depends(get_db), user: User = Depends(current_user)):
     t = get_tenant(db, user.tenant_id)
+    from backend.services.capture import campus_is_demo_default
+    cfg = tenant_config(db, user.tenant_id)
     return {"tenant": {"id": t.id, "name": t.name, "mode": t.mode, "timezone": t.timezone},
-            "config": tenant_config(db, user.tenant_id),
+            "config": cfg, "campus_is_demo": campus_is_demo_default(cfg),
             "sources": {"qr": True, "portal": True, "erp_csv": True, "rfid": True, "biometric": True,
                         "face": "optional add-on (consent required)", "ocr_register": "roadmap"}}
 

@@ -1,15 +1,16 @@
-"""Portable column types and helpers: works on PostgreSQL (production) and SQLite (zero-setup demo)."""
+"""Column types and helpers. CheckIt runs on PostgreSQL only (Supabase in the hosted setup)."""
 from datetime import timezone
 
-from sqlalchemy import JSON, DateTime, String, cast
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import DateTime
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.types import TypeDecorator
 
-JSONType = JSON().with_variant(JSONB(), "postgresql")
+# Real jsonb: supports containment (@>) and indexing, unlike plain json.
+JSONType = JSONB
 
 
 class UTCDateTime(TypeDecorator):
-    """Always store UTC, always return timezone-aware UTC (SQLite has no timezone support)."""
+    """Always store UTC, always return timezone-aware UTC."""
     impl = DateTime(timezone=True)
     cache_ok = True
 
@@ -18,8 +19,7 @@ class UTCDateTime(TypeDecorator):
             return None
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)
-        value = value.astimezone(timezone.utc)
-        return value.replace(tzinfo=None) if dialect.name == "sqlite" else value
+        return value.astimezone(timezone.utc)
 
     def process_result_value(self, value, dialect):
         if value is None:
@@ -40,11 +40,6 @@ def json_has(col, value: str):
 def upsert(db, model, rows: list[dict], index_elements: list[str], update_cols: list[str] | None = None):
     if not rows:
         return
-    name = db.get_bind().dialect.name
-    if name == "postgresql":
-        from sqlalchemy.dialects.postgresql import insert
-    else:
-        from sqlalchemy.dialects.sqlite import insert
     stmt = insert(model).values(rows)
     if update_cols:
         stmt = stmt.on_conflict_do_update(index_elements=index_elements,

@@ -61,7 +61,7 @@ export default function Checkin() {
   const portal = async (sid) => {
     setBusy(true)
     const geo = await getGeo()
-    try { setResult(await api('/api/capture/portal/checkin', { method: 'POST', body: { session_id: sid, device_fp: deviceKey(), geo } })) }
+    try { setResult(await api('/api/capture/portal/checkin', { method: 'POST', body: { session_id: sid, device_fp: deviceKey(), geo, secure_context: window.isSecureContext } })); live.refetch() }
     catch (e) { setResult({ ok: false, message: 'Check-in failed', reason: e.message, next_step: 'Try again, or scan the QR code instead.' }) } finally { setBusy(false) }
   }
 
@@ -89,11 +89,18 @@ export default function Checkin() {
         {!window.isSecureContext && <p className="mt-2 text-xs text-zinc-500">In-app camera and location need HTTPS. Your phone's camera app works everywhere.</p>}
       </Card>
       {live.data?.length > 0 && (
-        <Card title="Web check-in (portal)" className="mt-4">
-          <p className="mb-2 text-xs text-zinc-500"><MapPin className="inline h-3 w-3" /> Uses your location; only for sessions that allow it or when asked by your teacher.</p>
-          <ul className="space-y-2">{live.data.map(x => (
-            <li key={x.id} className="flex items-center justify-between text-sm"><span>{x.title} <span className="text-zinc-400">{x.start}–{x.end}</span></span>
-              <Button size="sm" variant="secondary" onClick={() => portal(x.id)}>Check in</Button></li>))}</ul>
+        <Card title="Web check-in (without QR)" className="mt-4">
+          <p className="mb-3 text-xs text-zinc-500"><MapPin className="inline h-3 w-3" /> For in-person classes it opens only in the last few minutes of class and needs your phone's location on campus. Use the QR code during class.</p>
+          <ul className="space-y-3">{live.data.map(x => (
+            <li key={x.id} className="flex items-center justify-between gap-3 text-sm">
+              <span className="min-w-0">
+                <span className="block truncate">{x.title}</span>
+                <span className="text-xs text-zinc-500">{x.start}–{x.end}{x.remote_allowed ? ' · remote class' : x.portal_opens ? ` · opens ${x.portal_opens}` : ' · QR only'}</span>
+              </span>
+              {x.portal_open_now
+                ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => portal(x.id)}>Check in</Button>
+                : <Button size="sm" variant="secondary" disabled title={x.portal_opens ? `Opens at ${x.portal_opens}` : 'Use the QR code'}>{x.portal_opens ? `Opens ${x.portal_opens}` : 'QR only'}</Button>}
+            </li>))}</ul>
         </Card>
       )}
       <p className="mt-4 text-center text-[11px] text-zinc-400">This phone's ID: …{deviceKey().slice(-6)} · one registered phone per person</p>

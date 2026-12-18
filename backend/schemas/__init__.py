@@ -52,6 +52,7 @@ class PortalCheckinIn(BaseModel):
     session_id: str
     device_fp: str
     geo: GeoIn | None = None
+    secure_context: bool | None = None  # page opened over https (browsers only share location there)
 
 
 class ManualMarkIn(BaseModel):

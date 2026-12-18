@@ -16,3 +16,11 @@ for r in (auth, events, flags, people, sessions, capture, setup, reports, analyt
 @app.get("/api/health")
 def health():
     return {"ok": True}
+
+
+@app.on_event("startup")
+def _start_scheduler():
+    from backend.core.config import get_settings
+    if get_settings().run_scheduler:
+        from backend.services import scheduler
+        scheduler.start()

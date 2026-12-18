@@ -1,24 +1,18 @@
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from backend.core.config import get_settings
 
 _settings = get_settings()
 _url = _settings.database_url
-if _url.startswith("sqlite"):
-    engine = create_engine(_url, connect_args={"check_same_thread": False, "timeout": 30})
-
-    @event.listens_for(engine, "connect")
-    def _pragmas(conn, _):
-        cur = conn.cursor()
-        cur.execute("PRAGMA journal_mode=WAL")
-        cur.execute("PRAGMA synchronous=NORMAL")
-        cur.close()
-else:
-    engine = create_engine(_url, pool_pre_ping=True, pool_recycle=300,
-                           pool_size=_settings.db_pool_size, max_overflow=_settings.db_max_overflow)
+if not _url.startswith("postgresql"):
+    raise SystemExit(
+        "DATABASE_URL must point at PostgreSQL (Supabase). Put the Session pooler connection string in .env, e.g.\n"
+        "DATABASE_URL=postgresql+psycopg://postgres.<project-ref>:<password>@aws-1-ap-south-1.pooler.supabase.com:5432/postgres")
+engine = create_engine(_url, pool_pre_ping=True, pool_recycle=300,
+                       pool_size=_settings.db_pool_size, max_overflow=_settings.db_max_overflow)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

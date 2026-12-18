@@ -113,6 +113,22 @@ def get_case(case_id: str, db: DbSession = Depends(get_db), user: User = Depends
     return d
 
 
+@router.get("/cases/{case_id}/evidence-pack")
+def evidence_pack(case_id: str, db: DbSession = Depends(get_db), user: User = Depends(require(*REVIEWERS))):
+    """Zip of the case: printable summary, evidence CSV, flags, audit trail and a SHA-256 manifest."""
+    from fastapi.responses import Response
+    from backend.services.evidence_pack import build_pack
+    c = db.get(Case, case_id)
+    if not c or c.tenant_id != user.tenant_id:
+        raise HTTPException(404, "That case doesn't exist.")
+    data, digest = build_pack(db, c, user)
+    audit.record(db, tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name, action="case.evidence_export",
+                 target_type="case", target_id=c.id, after={"summary_sha256": digest})
+    db.commit()
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename=evidence_{c.id}.zip"})
+
+
 def _recompute_days(db, tenant_id: str, days: set[str]):
     for d in days:
         if d:
