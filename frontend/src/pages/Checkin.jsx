@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Fingerprint, MapPin, ScanLine, WifiOff, XCircle } from 'lucide-react'
 import { api, deviceKey } from '../lib/api'
 import { confirmWithPasskey, hasBiometric, passkeySupported, registerPasskey } from '../lib/passkey'
@@ -21,6 +21,8 @@ function getGeo(timeout = 4000) {
 
 export default function Checkin() {
   const s = useAuth()
+  const loc = useLocation()
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -76,7 +78,8 @@ export default function Checkin() {
     } finally { setBusy(false); params.delete('c'); setParams(params, { replace: true }) }
   }
 
-  useEffect(() => { const c = params.get('c'); if (c) submit(c) }, []) // eslint-disable-line
+  // Scanned from the phone's camera app while signed in: mark the code automatically.
+  useEffect(() => { const c = params.get('c'); if (c && s?.token) submit(c) }, []) // eslint-disable-line
   useEffect(() => {
     const flush = async () => {
       const q = JSON.parse(localStorage.getItem(QKEY) || '[]')
@@ -97,6 +100,10 @@ export default function Checkin() {
     catch (e) { setResult({ ok: false, message: 'Check-in failed', reason: e.message, next_step: 'Try again, or scan the QR code instead.' }) } finally { setBusy(false) }
   }
 
+  // A QR opened in the phone's camera app lands here without a session: sign in first,
+  // then come back to this same URL so the code (?c=) is marked automatically.
+  if (!s?.token) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
+
   return (
     <div className="mx-auto max-w-md">
       <PageHeader title={`Hi, ${s.user.name.split(' ')[0]}`} sub="Scan the code on the classroom screen with your phone camera." />
@@ -113,6 +120,10 @@ export default function Checkin() {
               {result.next_step && <p><span className="font-semibold">What to do: </span>{result.next_step}</p>}
             </div>
           )}
+          <div className="mt-5 flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={() => { setResult(null); done.current.clear() }}>Scan another</Button>
+            <Button className="flex-1" onClick={() => navigate('/')}>Done</Button>
+          </div>
         </div>
       )}
       <BiometricCard pk={pk} />
