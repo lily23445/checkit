@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { Camera, ClipboardList, QrCode } from 'lucide-react'
+import { AlertTriangle, Camera, Check, ClipboardList, FileQuestion, Loader2, QrCode, X } from 'lucide-react'
 import { api, deviceKey } from '../lib/api'
 import { fmtTime, L } from '../lib/format'
 import { useAuth, useMode } from '../lib/auth'
-import { Badge, Button, Card, ErrorBox, PageHeader, Select, Spinner, StatusBadge } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, PageHeader, Select, Spinner, StatusBadge, cx } from '../components/ui'
 
 export default function Capture() {
   const s = useAuth()
@@ -20,6 +20,7 @@ export default function Capture() {
   const [roll, setRoll] = useState(null)
   const [err, setErr] = useState(null)
   const [msg, setMsg] = useState(null)
+  const [reg, setReg] = useState(null) // { session, file }
 
   const startQr = async (sid) => { try { await api(`/api/capture/qr/${sid}/start`, { method: 'POST' }); nav(`/capture/qr/${sid}`) } catch (e) { setErr(e) } }
   const adhoc = async () => {
@@ -27,10 +28,6 @@ export default function Capture() {
       const ses = await api('/api/sessions/adhoc', { method: 'POST', body: { course_id: course, room_id: room, minutes: 60 } })
       await startQr(ses.id)
     } catch (e) { setErr(e) }
-  }
-  const upload = async (sid, file) => {
-    const f = new FormData(); f.append('file', file)
-    try { const r = await api(`/api/capture/register/upload?session_id=${sid}`, { method: 'POST', form: f }); setMsg(r.message) } catch (e) { setErr(e) }
   }
   const change = async (sid) => {
     const note = prompt('Describe the change (e.g. "Gate 2 scanner down, I marked attendance manually"):')
@@ -63,7 +60,7 @@ export default function Capture() {
                   <Button size="sm" onClick={() => startQr(x.id)}><QrCode className="h-3.5 w-3.5" />QR</Button>
                   <Button size="sm" variant="secondary" onClick={() => setRoll(x)}><ClipboardList className="h-3.5 w-3.5" />Roll call</Button>
                   <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-xs"><Camera className="h-3.5 w-3.5" />Register photo
-                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => e.target.files[0] && upload(x.id, e.target.files[0])} /></label>
+                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.target.files[0]; e.target.value = ''; f && setReg({ session: x, file: f }) }} /></label>
                   <Button size="sm" variant="ghost" onClick={() => change(x.id)}>Report change</Button>
                 </td>
               </tr>))}
@@ -72,6 +69,7 @@ export default function Capture() {
           </table>
         )}
       </Card>
+      {reg && <RegisterReview session={reg.session} file={reg.file} onClose={(saved) => { setReg(null); if (saved != null) setMsg(`Register saved: ${saved} marked present.`); qc.invalidateQueries({ queryKey: ['my-sessions'] }) }} />}
       {roll && <RollCall session={roll} onClose={() => { setRoll(null); qc.invalidateQueries({ queryKey: ['my-sessions'] }) }} />}
     </div>
   )
@@ -108,3 +106,131 @@ function RollCall({ session, onClose }) {
     </div>
   )
 }
+
+/** Register photo → OCR → teacher reviews every row → only confirmed "present" rows become marks. */
+function RegisterReview({ session, file, onClose }) {
+  const [err, setErr] = useState(null)
+  const [pick, setPick] = useState(null) // person_id -> 'present' | 'absent' | null
+  const [saving, setSaving] = useState(false)
+  const [preview, setPreview] = useState(null)
+  useEffect(() => { const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u) }, [file])
+  // useQuery dedupes the (slow) OCR call, so dev StrictMode doesn't read the photo twice
+  const ocr = useQuery({
+    queryKey: ['register-ocr', session.id, file.name, file.size, file.lastModified],
+    queryFn: async () => {
+      const f = new FormData(); f.append('file', file)
+      const r = await api(`/api/capture/register/upload?session_id=${session.id}`, { method: 'POST', form: f })
+      if (!r.ok) throw new Error(r.message || 'Could not read this photo.')
+      return r
+    },
+    staleTime: Infinity, gcTime: 0, retry: false, refetchOnWindowFocus: false,
+  })
+  const res = ocr.data
+  useEffect(() => {
+    if (res && !pick) setPick(Object.fromEntries([...res.rows.map(x => [x.person_id, ['present', 'absent'].includes(x.status) ? x.status : null]), ...res.missing.map(m => [m.person_id, 'absent'])]))
+  }, [res, pick])
+
+  const rows = res?.rows || []
+  const pk = pick || {}
+  const unresolved = rows.filter(r => !pk[r.person_id]).length
+  const nPresent = Object.values(pk).filter(v => v === 'present').length
+  const save = async () => {
+    setSaving(true); setErr(null)
+    try {
+      const out = [...rows.map(r => ({ person_id: r.person_id, status: pick[r.person_id] || 'absent', match_score: r.match_score, edited: (pick[r.person_id] || 'absent') !== r.status })),
+        ...res.missing.filter(m => pick[m.person_id] === 'present').map(m => ({ person_id: m.person_id, status: 'present', match_score: 0, edited: true }))]
+      const r = await api('/api/capture/register/confirm', { method: 'POST', body: { session_id: session.id, rows: out } })
+      onClose(r.created ?? nPresent)
+    } catch (e) { setErr(e); setSaving(false) }
+  }
+  const Toggle = ({ id }) => (
+    <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-xs font-semibold">
+      {[['present', 'P', 'bg-emerald-600 text-white'], ['absent', 'A', 'bg-zinc-700 text-white']].map(([v, l, on]) => (
+        <button key={v} onClick={() => setPick(p => ({ ...p, [id]: v }))} title={v === 'present' ? 'Present' : 'Absent'}
+          className={cx('h-7 w-8 rounded-md transition', pick[id] === v ? on + ' shadow-sm' : 'text-zinc-500 hover:text-zinc-900')}>{l}</button>
+      ))}
+    </div>
+  )
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-zinc-900/40 p-4 backdrop-blur-[2px]" onClick={() => !saving && onClose()}>
+      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4 border-b border-zinc-100 px-6 py-4">
+          <div>
+            <h3 className="text-base font-semibold text-zinc-900">Check the register — {res?.session_title || session.course_code}</h3>
+            <p className="mt-0.5 text-sm text-zinc-500">We read the photo for you. Flip any row that's wrong; nothing is saved until you confirm.</p>
+          </div>
+          <button onClick={() => onClose()} disabled={saving} className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700" aria-label="Close"><X className="h-4 w-4" /></button>
+        </div>
+
+        {ocr.isLoading && <div className="flex flex-col items-center gap-3 px-6 py-16 text-sm text-zinc-500"><Loader2 className="h-6 w-6 animate-spin text-brand-600" />Reading the register… this can take a few seconds.</div>}
+        {ocr.error && <div className="px-6 py-6"><ErrorBox error={ocr.error} /><Button variant="secondary" onClick={() => onClose()}>Close</Button></div>}
+
+        {res && pick && (
+          <div className="grid min-h-0 flex-1 md:grid-cols-[280px_minmax(0,1fr)]">
+            <div className="hidden min-h-0 overflow-y-auto border-r border-zinc-100 bg-zinc-50 p-4 md:block">
+              {preview && <img src={preview} alt="Uploaded register" className="w-full rounded-lg ring-1 ring-zinc-200" />}
+              <div className="mt-4 grid grid-cols-2 gap-2 text-center">
+                <SumBox n={res.summary.present} l="read as present" c="text-emerald-600" />
+                <SumBox n={res.summary.absent} l="read as absent" />
+                <SumBox n={res.summary.unclear + res.summary.blank} l="need a look" c={res.summary.unclear + res.summary.blank ? 'text-amber-600' : ''} />
+                <SumBox n={res.missing.length} l="not on the sheet" c={res.missing.length ? 'text-rose-600' : ''} />
+              </div>
+              <p className="mt-3 text-[11px] text-zinc-400">Read with the {res.engine} OCR engine.</p>
+            </div>
+            <div className="min-h-0 overflow-y-auto">
+              {unresolved > 0 && <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-sm text-amber-900"><AlertTriangle className="h-4 w-4 shrink-0" />{unresolved} row{unresolved > 1 ? 's' : ''} couldn't be read. Choose P or A for each (highlighted below).</div>}
+              <ul className="divide-y divide-zinc-100">
+                {rows.map(r => {
+                  const unclear = !['present', 'absent'].includes(r.status)
+                  const changed = pick[r.person_id] && !unclear && pick[r.person_id] !== r.status
+                  return (
+                    <li key={r.person_id + r.line} className={cx('flex items-center gap-3 px-5 py-2.5', unclear && !pick[r.person_id] && 'bg-amber-50/70', unclear && pick[r.person_id] && 'bg-amber-50/30')}>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium text-zinc-900">{r.name}</span>
+                          <span className="text-xs text-zinc-400">{r.external_id}</span>
+                          {r.duplicate && <Badge tone="red">Appears twice</Badge>}
+                          {changed && <Badge tone="blue">Changed by you</Badge>}
+                        </div>
+                        {(unclear || r.note) && <div className="mt-0.5 text-xs text-amber-700">{r.note || 'No clear mark next to this name.'}</div>}
+                        {!unclear && r.match_score < 0.9 && <div className="mt-0.5 text-xs text-zinc-500">Matched by {r.matched_by === 'roll' ? 'roll number' : 'name'} ({Math.round(r.match_score * 100)}% sure) from "{r.line}"</div>}
+                      </div>
+                      <Toggle id={r.person_id} />
+                    </li>
+                  )
+                })}
+              </ul>
+              {res.missing.length > 0 && (
+                <div className="border-t border-zinc-200 bg-zinc-50/60">
+                  <div className="flex items-center gap-2 px-5 pt-4 pb-1 text-sm font-medium text-zinc-900"><FileQuestion className="h-4 w-4 text-rose-500" />Enrolled but not found on the sheet</div>
+                  <p className="px-5 text-xs text-zinc-500">Saved as absent unless you mark them present.</p>
+                  <ul className="mt-1 divide-y divide-zinc-100">
+                    {res.missing.map(m => (
+                      <li key={m.person_id} className="flex items-center gap-3 px-5 py-2.5">
+                        <div className="min-w-0 flex-1"><span className="text-sm font-medium text-zinc-900">{m.name}</span> <span className="text-xs text-zinc-400">{m.external_id}</span></div>
+                        <Toggle id={m.person_id} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {res && pick && (
+          <div className="flex flex-wrap items-center gap-3 border-t border-zinc-200 bg-zinc-50/80 px-6 py-4">
+            <ErrorBox error={err} />
+            <span className="text-xs text-zinc-500">{unresolved > 0 ? `${unresolved} unanswered row${unresolved > 1 ? 's' : ''} will be saved as absent.` : 'Every row has an answer.'} Marks from a register are still cross-checked like any other.</span>
+            <div className="ml-auto flex gap-2">
+              <Button variant="secondary" disabled={saving} onClick={() => onClose()}>Cancel</Button>
+              <Button variant="success" disabled={saving || !nPresent} onClick={save}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Save {nPresent} present</Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+const SumBox = ({ n, l, c }) => <div className="rounded-lg bg-white px-2 py-2 ring-1 ring-zinc-200"><div className={cx('text-lg font-semibold tabular-nums', c || 'text-zinc-900')}>{n}</div><div className="text-[11px] leading-tight text-zinc-500">{l}</div></div>
