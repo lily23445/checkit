@@ -9,6 +9,7 @@ import Sessions from './pages/Sessions'
 import SessionDetail from './pages/SessionDetail'
 import People from './pages/People'
 import PersonDetail from './pages/PersonDetail'
+import EvidenceRecord from './pages/EvidenceRecord'
 import Capture from './pages/Capture'
 import Projector from './pages/Projector'
 import Checkin from './pages/Checkin'
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/sessions/:sid" element={<SessionDetail />} />
         <Route path="/people" element={<People />} />
         <Route path="/people/:pid" element={<PersonDetail />} />
+        <Route path="/records/:kind/:id" element={<EvidenceRecord />} />
         <Route path="/capture" element={<Capture />} />
         <Route path="/checkin" element={<Checkin />} />
         <Route path="/setup" element={<Setup />} />

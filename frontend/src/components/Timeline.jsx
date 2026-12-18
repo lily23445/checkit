@@ -1,4 +1,5 @@
 import { fmtTime } from '../lib/format'
+import { Link } from 'react-router-dom'
 
 /**
  * Evidence timeline strip: marks above the axis, gate scans below, conflicts highlighted.
@@ -47,13 +48,15 @@ export default function Timeline({ events = [], entries = [], sessions = {}, hei
     const color = colorOf(it)
     const d = 20 + it.row * step(labelled)
     const y = it.up ? axis - d : axis + d
+    const kind = it.kind || (it.up ? 'event' : 'entry')
     return (
-      <g key={`${it.up}-${it.t}-${it.row}-${it.person || it.gate}`}>
+      <Link key={`${it.up}-${it.t}-${it.row}-${it.person || it.gate}`} to={`/records/${kind}/${encodeURIComponent(it.id)}`}
+        aria-label={`Open ${kind} record at ${fmtTime(it.ts)}`}>
         <title>{`${labelOf(it)} · ${fmtTime(it.ts)}`}</title>
         <line x1={it.px} x2={it.px} y1={axis} y2={y} stroke={color} strokeOpacity={labelled ? 0.6 : 0.25} strokeDasharray={it.up ? '' : '3 2'} />
         <circle cx={it.px} cy={y} r={labelled ? 3.5 : 3} fill={color} stroke="#fff" strokeWidth={1} />
         {labelled && <text x={it.px + 6} y={y + 3} fontSize="10" fill={color}>{labelOf(it)} <tspan fill="#a1a1aa">{fmtTime(it.ts)}</tspan></text>}
-      </g>
+      </Link>
     )
   }
 
