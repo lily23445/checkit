@@ -26,7 +26,7 @@ export default function PersonDetail() {
       <AttendanceView data={x} onOverride={override} />
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card title="Registered devices">
-          <ul className="space-y-1 text-xs">{x.devices.map(dv => <li key={dv.device_fp + dv.bound_at}><span className="font-mono">…{dv.device_fp.slice(-8)}</span> <Badge>{dv.reason}</Badge> {dv.unbound_at ? <span className="text-slate-400">until {fmtDateTime(dv.unbound_at)}</span> : <Badge tone="green">active</Badge>}</li>)}</ul>
+          <ul className="space-y-1 text-xs">{x.devices.map(dv => <li key={dv.device_fp + dv.bound_at}><span className="font-mono">…{dv.device_fp.slice(-8)}</span> <Badge>{dv.reason}</Badge> {dv.unbound_at ? <span className="text-zinc-400">until {fmtDateTime(dv.unbound_at)}</span> : <Badge tone="green">active</Badge>}</li>)}</ul>
         </Card>
         <Card title="ID cards">
           <ul className="space-y-1 text-xs">{x.cards.map(c => <li key={c.card_id}><span className="font-mono">{c.card_id}</span> {c.revoked_reason ? <Badge tone="red">{c.revoked_reason}</Badge> : <Badge tone="green">active</Badge>}</li>)}</ul>

@@ -1,84 +1,117 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, ComposedChart } from 'recharts'
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ArrowRight, CheckCircle2, DoorOpen, ShieldCheck, ShieldQuestion, Users } from 'lucide-react'
 import { api } from '../lib/api'
-import { fmtDate } from '../lib/format'
-import { Badge, Card, ErrorBox, PageHeader, Spinner, Stat } from '../components/ui'
+import { useAuth, useMode } from '../lib/auth'
+import { L, fmtDate } from '../lib/format'
+import { Card, ErrorBox, PageHeader, SevDot, Spinner, Stat, cx } from '../components/ui'
+
+const tip = { contentStyle: { borderRadius: 10, border: '1px solid #e4e4e7', fontSize: 12, boxShadow: '0 4px 12px rgba(0,0,0,.06)' } }
 
 export default function Dashboard() {
+  const s = useAuth()
+  const mode = useMode()
   const d = useQuery({ queryKey: ['dashboard'], queryFn: () => api('/api/dashboard'), refetchInterval: 10000 })
   if (d.isLoading) return <Spinner />
   if (d.error) return <ErrorBox error={d.error} />
   const x = d.data
   const present = (x.status.present || 0) + (x.status.late || 0) + (x.status.disputed || 0)
   const strong = x.strength.strong || 0, weak = x.strength.weak || 0
+  const oc = x.open_cases
+  const hour = new Date().getHours()
+  const hi = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const first = (s?.user?.name || '').replace(/^(Prof\.|Dr\.)\s*/, '').split(' ')[0]
+  const canReview = ['admin', 'reviewer', 'oversight'].includes(s?.user?.role)
+
   return (
     <div>
-      <PageHeader title="Dashboard" sub={`Showing ${fmtDate(x.day)} · ${x.live_sessions} live session(s)`}
-        actions={<Link to="/flags" className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white">Open review queue →</Link>} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Attendance" value={x.attendance_pct != null ? `${x.attendance_pct}%` : '—'} sub={`${present} marks · ${x.status.absent || 0} absent · ${x.status.excused || 0} excused`} />
-        <Stat label="Strong evidence" value={present ? `${Math.round(100 * strong / present)}%` : '—'} sub="marks backed by ≥2 independent sources" tone="green" />
-        <Stat label="Weak evidence" value={weak} sub="marks with a single weak source" tone={weak ? 'amber' : undefined} />
-        <Stat label="Open cases" value={x.open_cases.high + x.open_cases.med + x.open_cases.low} sub={`${x.open_cases.high} high · ${x.open_cases.med} med · ${x.open_cases.low} low`} tone={x.open_cases.high ? 'red' : undefined} />
-        <Stat label="Auto-suppressed today" value={x.suppressed_today} sub="known-legit (gate down, leave, hostel…)" />
+      <PageHeader title={`${hi}, ${first}`} sub={`${fmtDate(x.day)} · ${x.live_sessions ? `${x.live_sessions} ${L(mode, 'session').toLowerCase()}${x.live_sessions > 1 ? 'es' : ''} live now` : `no ${L(mode, 'sessions').toLowerCase()} live right now`}`} />
+
+      {canReview && (
+        <Link to="/flags" className="group mb-6 flex flex-col justify-between gap-4 rounded-2xl bg-zinc-900 p-6 text-white shadow-sm transition hover:bg-zinc-800 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10"><ShieldQuestion className="h-6 w-6" /></div>
+            <div>
+              <div className="text-lg font-semibold">{oc.high ? `${oc.high} high-priority case${oc.high > 1 ? 's' : ''} need your review` : 'Nothing urgent to review'}</div>
+              <div className="mt-0.5 text-sm text-zinc-400">{oc.med} medium and {oc.low} low priority are also waiting · {x.suppressed_today} honest look-alikes were cleared automatically today</div>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-2 self-start rounded-lg bg-white px-4 py-2 text-sm font-medium text-zinc-900 sm:self-auto">Open review queue <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
+        </Link>
+      )}
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat icon={Users} label="Attendance today" value={x.attendance_pct != null ? `${x.attendance_pct}%` : '—'} sub={`${present.toLocaleString()} present · ${(x.status.absent || 0).toLocaleString()} absent`} />
+        <Stat icon={ShieldCheck} label="Well-evidenced marks" value={present ? `${Math.round(100 * strong / present)}%` : '—'} sub="confirmed by 2+ independent sources" tone="green" />
+        <Stat icon={ShieldQuestion} label="Weakly-evidenced marks" value={weak} sub="only one weak source behind them" tone={weak ? 'amber' : undefined} />
+        <Stat icon={CheckCircle2} label="Auto-cleared today" value={x.suppressed_today} sub="gate down, leave, hostel, late…" />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2" title="Attendance & weak-evidence share (30 days)">
-          <div className="h-60">
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2" title="Attendance over the last 30 days" subtitle="Green: attendance %. Amber: share of marks with weak evidence.">
+          <div className="h-64">
             <ResponsiveContainer>
-              <ComposedChart data={x.trend} margin={{ left: -20, right: 8, top: 8 }}>
-                <CartesianGrid stroke="#f1f5f9" />
-                <XAxis dataKey="day" tickFormatter={fmtDate} fontSize={11} />
-                <YAxis fontSize={11} domain={[0, 100]} unit="%" />
-                <Tooltip labelFormatter={fmtDate} />
-                <Area dataKey="pct" name="Attendance %" fill="#d1fae5" stroke="#059669" />
-                <Line dataKey="weak_pct" name="Weak-evidence %" stroke="#d97706" dot={false} />
+              <ComposedChart data={x.trend} margin={{ left: -18, right: 6, top: 8 }}>
+                <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#10b981" stopOpacity={0.25} /><stop offset="1" stopColor="#10b981" stopOpacity={0} /></linearGradient></defs>
+                <CartesianGrid stroke="#f4f4f5" vertical={false} />
+                <XAxis dataKey="day" tickFormatter={fmtDate} fontSize={11} tickLine={false} axisLine={false} minTickGap={24} />
+                <YAxis fontSize={11} domain={[0, 100]} unit="%" tickLine={false} axisLine={false} />
+                <Tooltip labelFormatter={fmtDate} {...tip} />
+                <Area dataKey="pct" name="Attendance %" fill="url(#g1)" stroke="#10b981" strokeWidth={2} />
+                <Line dataKey="weak_pct" name="Weak-evidence %" stroke="#f59e0b" strokeWidth={2} dot={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
         </Card>
-        <Card title="Signals raised that day">
+
+        <Card title="What was flagged today" subtitle="Grouped by the kind of irregularity">
           {x.flags_by_rule.length ? (
-            <ul className="space-y-1.5 text-sm">
+            <ul className="divide-y divide-zinc-100">
               {x.flags_by_rule.map(r => (
-                <li key={r.rule} className="flex items-center justify-between gap-2">
-                  <span className="truncate"><Badge>{r.rule}</Badge> {r.label}</span><span className="tabular-nums text-slate-500">{r.count}</span>
+                <li key={r.rule}>
+                  <Link to={`/flags?rule=${r.rule}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm hover:bg-zinc-50">
+                    <SevDot s={['P2', 'C2', 'C3', 'C4', 'T1', 'Q1'].includes(r.rule) ? 'high' : 'med'} />
+                    <span className="flex-1 text-zinc-700">{r.label}</span>
+                    <span className="font-medium tabular-nums text-zinc-900">{r.count}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
-          ) : <div className="text-sm text-slate-500">No signals.</div>}
+          ) : <div className="py-8 text-center text-sm text-zinc-500">Nothing flagged today.</div>}
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card title="Attendance by department">
-          <div className="h-48">
+          <div className="h-52">
             <ResponsiveContainer>
-              <BarChart data={x.departments} margin={{ left: -20, right: 8, top: 8 }}>
-                <CartesianGrid stroke="#f1f5f9" />
-                <XAxis dataKey="department" fontSize={11} />
-                <YAxis fontSize={11} domain={[0, 100]} unit="%" />
-                <Tooltip />
-                <Bar dataKey="pct" name="Attendance %" fill="#334155" radius={[4, 4, 0, 0]} />
+              <BarChart data={x.departments} margin={{ left: -18, right: 6, top: 8 }}>
+                <CartesianGrid stroke="#f4f4f5" vertical={false} />
+                <XAxis dataKey="department" fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis fontSize={11} domain={[0, 100]} unit="%" tickLine={false} axisLine={false} />
+                <Tooltip cursor={{ fill: '#f4f4f5' }} {...tip} />
+                <Bar dataKey="pct" name="Attendance %" fill="#6366f1" radius={[6, 6, 0, 0]} maxBarSize={56} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
-        <Card title="Gate health (entry scans that day)">
-          <table className="w-full text-sm">
-            <tbody>
-              {x.gates.map(g => (
-                <tr key={g.id} className="border-b border-slate-50">
-                  <td className="py-1.5">{g.name}</td>
-                  <td className="py-1.5">{g.wired ? <Badge tone="green">connected</Badge> : <Badge>not wired</Badge>}</td>
-                  <td className="py-1.5 text-right tabular-nums text-slate-600">{g.wired ? g.scans : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-2 text-xs text-slate-500">A wired gate that goes silent during the morning rush is treated as down, and "no gate entry" signals are suppressed for that window.</p>
+        <Card title="Entry gates" subtitle="If a gate goes quiet during the morning rush, we treat it as down and don't blame anyone for missing scans.">
+          <ul className="space-y-2">
+            {x.gates.map(g => {
+              const low = g.wired && g.scans === 0
+              return (
+                <li key={g.id} className="flex items-center gap-3 rounded-xl border border-zinc-100 px-4 py-3">
+                  <DoorOpen className="h-4 w-4 text-zinc-400" />
+                  <span className="flex-1 text-sm font-medium">{g.name}</span>
+                  <span className={cx('flex items-center gap-1.5 text-xs', !g.wired ? 'text-zinc-400' : low ? 'text-amber-600' : 'text-emerald-600')}>
+                    <span className={cx('h-1.5 w-1.5 rounded-full', !g.wired ? 'bg-zinc-300' : low ? 'bg-amber-500' : 'bg-emerald-500')} />
+                    {!g.wired ? 'Not connected' : low ? 'No scans today' : `${g.scans} scans`}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
         </Card>
       </div>
     </div>

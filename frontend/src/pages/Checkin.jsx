@@ -68,7 +68,7 @@ export default function Checkin() {
   return (
     <div className="mx-auto max-w-md">
       <PageHeader title={`Hi, ${s.user.name.split(' ')[0]}`} sub="Scan the code on the classroom screen with your phone camera." />
-      {busy && <Card><div className="py-6 text-center text-slate-500">Checking in…</div></Card>}
+      {busy && <Card><div className="py-6 text-center text-zinc-500">Checking in…</div></Card>}
       {result && (
         <div className={'mb-4 rounded-2xl p-6 text-center ' + (result.ok ? 'bg-emerald-50 text-emerald-800' : result.status === 'offline' ? 'bg-sky-50 text-sky-800' : 'bg-rose-50 text-rose-800')}>
           {result.ok ? <CheckCircle2 className="mx-auto h-14 w-14" /> : result.status === 'offline' ? <WifiOff className="mx-auto h-14 w-14" /> : <XCircle className="mx-auto h-14 w-14" />}
@@ -80,17 +80,17 @@ export default function Checkin() {
       <Card title="Scan inside the app">
         {scanning ? <Scanner onCode={(t) => { setScanning(false); const m = t.match(/[?&]c=([^&]+)/); submit(m ? decodeURIComponent(m[1]) : t) }} onCancel={() => setScanning(false)} />
           : <Button className="w-full" size="lg" onClick={() => setScanning(true)}><ScanLine className="h-5 w-5" />Open scanner</Button>}
-        {!window.isSecureContext && <p className="mt-2 text-xs text-slate-500">In-app camera and location need HTTPS. Your phone's camera app works everywhere.</p>}
+        {!window.isSecureContext && <p className="mt-2 text-xs text-zinc-500">In-app camera and location need HTTPS. Your phone's camera app works everywhere.</p>}
       </Card>
       {live.data?.length > 0 && (
         <Card title="Web check-in (portal)" className="mt-4">
-          <p className="mb-2 text-xs text-slate-500"><MapPin className="inline h-3 w-3" /> Uses your location; only for sessions that allow it or when asked by your teacher.</p>
+          <p className="mb-2 text-xs text-zinc-500"><MapPin className="inline h-3 w-3" /> Uses your location; only for sessions that allow it or when asked by your teacher.</p>
           <ul className="space-y-2">{live.data.map(x => (
-            <li key={x.id} className="flex items-center justify-between text-sm"><span>{x.title} <span className="text-slate-400">{x.start}–{x.end}</span></span>
+            <li key={x.id} className="flex items-center justify-between text-sm"><span>{x.title} <span className="text-zinc-400">{x.start}–{x.end}</span></span>
               <Button size="sm" variant="secondary" onClick={() => portal(x.id)}>Check in</Button></li>))}</ul>
         </Card>
       )}
-      <p className="mt-4 text-center text-[11px] text-slate-400">This phone's ID: …{deviceKey().slice(-6)} · one registered phone per person</p>
+      <p className="mt-4 text-center text-[11px] text-zinc-400">This phone's ID: …{deviceKey().slice(-6)} · one registered phone per person</p>
     </div>
   )
 }

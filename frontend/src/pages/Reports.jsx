@@ -1,3 +1,4 @@
+import { ruleName } from '../lib/format'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Printer } from 'lucide-react'
@@ -32,20 +33,20 @@ export default function Reports() {
             <Stat label="Overall attendance" value={`${att.data.overall_percent}%`} />
             <Stat label="People" value={att.data.people} />
             <Stat label={`Below ${att.data.threshold}%`} value={att.data.below_threshold} tone="red" />
-            {fl.data && <Stat label="Irregularities raised" value={fl.data.total} sub={fl.data.by_rule.map(r => `${r.rule}:${(r.open || 0) + (r.confirmed || 0) + (r.dismissed || 0)}`).slice(0, 6).join(' ')} />}
+            {fl.data && <Stat label="Irregularities raised" value={fl.data.total} sub={fl.data.by_rule.map(r => `${ruleName(r.rule)}: ${(r.open || 0) + (r.confirmed || 0) + (r.dismissed || 0)}`).slice(0, 6).join(' ')} />}
           </div>
           {fl.data && (
             <Card title="Irregularities by rule and outcome" className="mb-4" pad={false}>
-              <table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-1.5">Rule</th><th>Open</th><th>Confirmed</th><th>Dismissed</th></tr></thead>
-                <tbody>{fl.data.by_rule.map(r => <tr key={r.rule} className="border-t border-slate-100"><td className="px-3 py-1"><Badge>{r.rule}</Badge> {r.label}</td><td>{r.open || 0}</td><td>{r.confirmed || 0}</td><td>{r.dismissed || 0}</td></tr>)}</tbody></table>
+              <table className="w-full text-sm"><thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr><th className="px-3 py-1.5">Rule</th><th>Open</th><th>Confirmed</th><th>Dismissed</th></tr></thead>
+                <tbody>{fl.data.by_rule.map(r => <tr key={r.rule} className="border-t border-zinc-100"><td className="px-3 py-1">{ruleName(r.rule)}</td><td>{r.open || 0}</td><td>{r.confirmed || 0}</td><td>{r.dismissed || 0}</td></tr>)}</tbody></table>
             </Card>
           )}
           <Card title="Attendance summary" actions={<label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={onlyBelow} onChange={e => setOnlyBelow(e.target.checked)} />only below threshold</label>} pad={false}>
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-1.5">ID</th><th>Name</th><th>Group</th><th>Attended</th><th>%</th><th>Late</th><th>Excused</th><th>Weak-evidence</th></tr></thead>
+              <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr><th className="px-3 py-1.5">ID</th><th>Name</th><th>Group</th><th>Attended</th><th>%</th><th>Late</th><th>Excused</th><th>Weak-evidence</th></tr></thead>
               <tbody>{rows.slice(0, 600).map(r => (
-                <tr key={r.person_id} className="border-t border-slate-100">
-                  <td className="px-3 py-1 text-xs text-slate-500">{r.person_id}</td><td>{r.name}</td><td>{r.group}</td><td className="tabular-nums">{r.attended}/{r.sessions}</td>
+                <tr key={r.person_id} className="border-t border-zinc-100">
+                  <td className="px-3 py-1 text-xs text-zinc-500">{r.person_id}</td><td>{r.name}</td><td>{r.group}</td><td className="tabular-nums">{r.attended}/{r.sessions}</td>
                   <td className={cx('tabular-nums font-medium', r.below_threshold && 'text-rose-600')}>{r.percent}%</td><td>{r.late}</td><td>{r.excused}</td>
                   <td>{r.weak_evidence_marks ? <Badge tone="amber">{r.weak_evidence_marks}</Badge> : 0}</td>
                 </tr>))}</tbody>

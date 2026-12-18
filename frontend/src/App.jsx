@@ -1,7 +1,8 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
 import { useAuth } from './lib/auth'
-import Login from './pages/Login'
+import Login, { homeFor } from './pages/Login'
+import Landing from './pages/Landing'
 import Dashboard from './pages/Dashboard'
 import Flags from './pages/Flags'
 import Sessions from './pages/Sessions'
@@ -21,8 +22,7 @@ import Audit from './pages/Audit'
 
 function Home() {
   const s = useAuth()
-  const r = s?.user?.role
-  return <Navigate to={r === 'subject' ? '/checkin' : r === 'capturer' ? '/capture' : '/dashboard'} replace />
+  return <Navigate to={homeFor(s?.user?.role)} replace />
 }
 
 function RequireAuth({ children }) {
@@ -35,10 +35,11 @@ function RequireAuth({ children }) {
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       <Route path="/capture/qr/:sid" element={<RequireAuth><Projector /></RequireAuth>} />
       <Route element={<RequireAuth><Layout /></RequireAuth>}>
-        <Route path="/" element={<Home />} />
+        <Route path="/home" element={<Home />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/flags" element={<Flags />} />
         <Route path="/sessions" element={<Sessions />} />

@@ -39,11 +39,11 @@ export default function Setup() {
             <div className="flex items-center gap-2">Mode
               <Select value={cfg.data.tenant.mode} onChange={v => save({}, { mode: v })} options={[{ value: 'education', label: 'Education (students, classes)' }, { value: 'organization', label: 'Organization (employees, shifts)' }]} />
             </div>
-            <p className="text-xs text-slate-500">Same engine; mode switches labels and escalation paths only.</p>
+            <p className="text-xs text-zinc-500">Same engine; mode switches labels and escalation paths only.</p>
             <div className="flex items-center gap-2">Public URL for QR codes
               <Input defaultValue={c.public_base_url || ''} placeholder={window.location.origin} onBlur={e => save({ public_base_url: e.target.value })} className="flex-1" />
             </div>
-            <p className="text-xs text-slate-500">Set this to your HTTPS tunnel or LAN address (e.g. http://192.168.1.20:5173) so phones can open the check-in link.</p>
+            <p className="text-xs text-zinc-500">Set this to your HTTPS tunnel or LAN address (e.g. http://192.168.1.20:5173) so phones can open the check-in link.</p>
           </div>
         </Card>
         <Card title="Uploads (CSV)">
@@ -71,27 +71,27 @@ export default function Setup() {
             {Object.entries(c.rules).map(([id, r]) => (
               <label key={id} className="flex items-center gap-2">
                 <input type="checkbox" checked={r.enabled !== false} onChange={e => save({ rules: { [id]: { enabled: e.target.checked } } })} />
-                <Badge>{id}</Badge><span className="truncate text-xs text-slate-600">{RULE_HELP[id] || ''}</span>
+                <Badge>{id}</Badge><span className="truncate text-xs text-zinc-600">{RULE_HELP[id] || ''}</span>
               </label>))}
           </div>
         </Card>
         <Card title="Sources">
           <ul className="space-y-1 text-sm">{Object.entries(cfg.data.sources).map(([k, v]) => <li key={k} className="flex justify-between"><span>{k}</span>{v === true ? <Badge tone="green">active</Badge> : <Badge>{v}</Badge>}</li>)}</ul>
-          <p className="mt-2 text-xs text-slate-500">Webhooks: POST /webhooks/rfid, /webhooks/biometric, /webhooks/face — HMAC-SHA256 signed (X-Timestamp, X-Signature). See tools/send_rfid.py.</p>
+          <p className="mt-2 text-xs text-zinc-500">Webhooks: POST /webhooks/rfid, /webhooks/biometric, /webhooks/face — HMAC-SHA256 signed (X-Timestamp, X-Signature). See tools/send_rfid.py.</p>
         </Card>
         <Card title="Demo tools">
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => run('/api/setup/run-detection?days=1')}>Re-run detection (today + ML)</Button>
             <Button size="sm" variant="danger" onClick={() => confirm('Wipe ALL data and regenerate the demo month?') && run('/api/setup/reseed')}>Reset demo data</Button>
           </div>
-          <p className="mt-2 text-xs text-slate-500">Status: reseed <b>{st.data?.reseed}</b> · detection <b>{st.data?.detect}</b></p>
+          <p className="mt-2 text-xs text-zinc-500">Status: reseed <b>{st.data?.reseed}</b> · detection <b>{st.data?.detect}</b></p>
           <SimGate />
         </Card>
       </div>
       <Card title="Data quality" className="mt-4">
         {dq.data && (
           <div className="grid gap-4 md:grid-cols-2 text-sm">
-            <div><div className="mb-1 font-medium">Ingest errors</div>{dq.data.by_error.map(e => <div key={e.error} className="flex justify-between"><span>{e.error}</span><span>{e.count}</span></div>)}{!dq.data.by_error.length && <span className="text-slate-500">None</span>}</div>
+            <div><div className="mb-1 font-medium">Ingest errors</div>{dq.data.by_error.map(e => <div key={e.error} className="flex justify-between"><span>{e.error}</span><span>{e.count}</span></div>)}{!dq.data.by_error.length && <span className="text-zinc-500">None</span>}</div>
             <div><div className="mb-1 font-medium">Import batches</div>{dq.data.batches.map(b => <div key={b.id} className="flex justify-between text-xs"><span>{b.filename}</span><span>{b.ok} ok · {b.dup} dup · {b.err} err</span></div>)}</div>
           </div>
         )}
@@ -103,11 +103,11 @@ export default function Setup() {
 function UploadRow({ label, hint, onFile }) {
   return (
     <div>
-      <label className="flex cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 px-3 py-2 hover:bg-slate-50">
-        <span className="font-medium">{label}</span><span className="text-xs text-slate-500">choose CSV</span>
+      <label className="flex cursor-pointer items-center justify-between rounded-lg border border-dashed border-zinc-300 px-3 py-2 hover:bg-zinc-50">
+        <span className="font-medium">{label}</span><span className="text-xs text-zinc-500">choose CSV</span>
         <input type="file" accept=".csv,text/csv" className="hidden" onChange={e => e.target.files[0] && onFile(e.target.files[0])} />
       </label>
-      <div className="mt-0.5 font-mono text-[10px] text-slate-400">{hint}</div>
+      <div className="mt-0.5 font-mono text-[10px] text-zinc-400">{hint}</div>
     </div>
   )
 }
@@ -118,13 +118,13 @@ function SimGate() {
   const people = useQuery({ queryKey: ['people-sim', q], queryFn: () => api(`/api/people?q=${encodeURIComponent(q)}&role=student&limit=8`), enabled: q.length > 1 })
   const send = async (pid, gate) => { const r = await api('/api/setup/simulate-gate', { method: 'POST', body: { person_ids: [pid], gate_id: gate, minutes_ago: 1 } }); setRes(`${r.sent} scan(s) at ${r.gate}: ${JSON.stringify(r.response)}`) }
   return (
-    <div className="mt-3 border-t border-slate-100 pt-3">
+    <div className="mt-3 border-t border-zinc-100 pt-3">
       <div className="mb-1 text-xs font-medium">Simulate an RFID gate scan (signed webhook)</div>
       <Input placeholder="student name" value={q} onChange={e => setQ(e.target.value)} className="w-full" />
       <ul className="mt-1 space-y-1 text-xs">{(people.data || []).map(p => (
         <li key={p.id} className="flex items-center justify-between">{p.name}
           <span className="space-x-1"><Button size="sm" variant="secondary" onClick={() => send(p.id, 'gate_main')}>Main gate</Button><Button size="sm" variant="secondary" onClick={() => send(p.id, 'gate_sports')}>Sports gate (far)</Button></span></li>))}</ul>
-      {res && <p className="mt-1 break-all text-[11px] text-slate-500">{res}</p>}
+      {res && <p className="mt-1 break-all text-[11px] text-zinc-500">{res}</p>}
     </div>
   )
 }

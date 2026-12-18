@@ -1,86 +1,118 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ShieldCheck } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ChevronRight, Eye, Scale, Search, Settings, UserRound, Users } from 'lucide-react'
 import { api, setSession } from '../lib/api'
-import { Button, ErrorBox, Input } from '../components/ui'
+import { L } from '../lib/format'
+import { useModeChoice } from '../lib/mode'
+import { Button, ErrorBox, Input, cx } from '../components/ui'
+import { AudienceSwitch, Logo } from './Landing'
 
-const ROLE_ORDER = { admin: 0, oversight: 1, reviewer: 2, capturer: 3 }
-const ROLE_TXT = { admin: 'Admin (setup)', oversight: 'Dean / oversight', reviewer: 'Dept admin (reviews flags)', capturer: 'Teacher (captures)' }
+export const homeFor = (r) => r === 'subject' ? '/checkin' : r === 'capturer' ? '/capture' : r === 'admin' ? '/dashboard' : '/flags'
 
 export default function Login() {
   const nav = useNavigate()
+  const mode = useModeChoice()
   const [params] = useSearchParams()
   const next = params.get('next')
   const [q, setQ] = useState('')
   const [err, setErr] = useState(null)
+  const [open, setOpen] = useState(next?.startsWith('/checkin') ? 'subject' : null)
+  const [showEmail, setShowEmail] = useState(false)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const users = useQuery({ queryKey: ['demo-users', q], queryFn: () => api(`/api/auth/demo-users?q=${encodeURIComponent(q)}`) })
 
-  const done = (s) => {
-    setSession(s)
-    const r = s.user.role
-    nav(next || (r === 'subject' ? '/checkin' : r === 'capturer' ? '/capture' : '/dashboard'), { replace: true })
-  }
+  const done = (s) => { setSession(s); nav(next || homeFor(s.user.role), { replace: true }) }
   const demo = async (id) => { try { done(await api('/api/auth/demo-login', { method: 'POST', body: { user_id: id } })) } catch (e) { setErr(e) } }
   const login = async (e) => { e.preventDefault(); try { done(await api('/api/auth/login', { method: 'POST', body: { email, password: pw } })) } catch (e) { setErr(e) } }
 
-  const staff = (users.data?.staff || []).slice().sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9))
-  const groups = {}
-  staff.forEach(u => { (groups[u.role] ||= []).push(u) })
+  const staff = users.data?.staff || []
+  const byRole = r => staff.filter(u => u.role === r)
+  const ROLES = [
+    { role: 'reviewer', icon: Scale, title: L(mode, 'reviewer'), desc: 'Works through the review queue and confirms or dismisses each case.', tag: 'Start here' },
+    { role: 'capturer', icon: Users, title: L(mode, 'capturer'), desc: `Takes attendance: projects a rotating QR or does a quick roll call.` },
+    { role: 'subject', icon: UserRound, title: L(mode, 'subject'), desc: 'Checks in from their own phone and sees only their own record.' },
+    { role: 'oversight', icon: Eye, title: L(mode, 'oversight'), desc: 'Sees everything, including cases raised about staff.' },
+    { role: 'admin', icon: Settings, title: 'Administrator', desc: 'Connects data sources, the timetable and the location settings.' },
+  ]
 
   return (
-    <div className="min-h-full bg-slate-900 px-4 py-10">
-      <div className="mx-auto max-w-4xl">
-        <div className="mb-8 flex items-center gap-3 text-white">
-          <ShieldCheck className="h-9 w-9 text-emerald-400" />
-          <div>
-            <h1 className="text-2xl font-semibold">CheckIt</h1>
-            <p className="text-sm text-slate-400">AI-based attendance irregularity &amp; proxy detection — flags, not verdicts.</p>
-          </div>
+    <div className="grid min-h-full lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      {/* left brand panel */}
+      <aside className="relative hidden overflow-hidden bg-zinc-950 p-10 text-white lg:flex lg:flex-col">
+        <div className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 rounded-full bg-brand-600/30 blur-3xl" />
+        <Link to="/" className="relative flex items-center gap-2"><Logo /><span className="text-lg font-semibold">CheckIt</span></Link>
+        <div className="relative mt-auto">
+          <h2 className="text-3xl leading-tight font-semibold tracking-tight">Every mark, cross-checked.<br />Every decision, human.</h2>
+          <p className="mt-4 max-w-sm text-zinc-400">This demo holds one month of data for 480 {L(mode, 'subjects').toLowerCase()}, with planted proxy cases. Pick a role to see the product from that person's side.</p>
         </div>
-        <ErrorBox error={err} />
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl bg-white p-5">
-            <h2 className="mb-1 text-sm font-semibold">Demo: sign in as a role</h2>
-            <p className="mb-3 text-xs text-slate-500">Seeded users. Real JWT sessions under the hood.</p>
-            {Object.entries(groups).map(([role, us]) => (
-              <div key={role} className="mb-3">
-                <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{ROLE_TXT[role] || role}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {us.slice(0, role === 'capturer' ? 6 : 10).map(u => (
-                    <button key={u.id} onClick={() => demo(u.id)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-left text-xs hover:border-slate-400 hover:bg-slate-50">
-                      <div className="font-medium">{u.name}</div>
-                      {u.department && <div className="text-[10px] text-slate-500">{u.department}</div>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="space-y-4">
-            <div className="rounded-xl bg-white p-5">
-              <h2 className="mb-1 text-sm font-semibold">Student / employee</h2>
-              <p className="mb-2 text-xs text-slate-500">Search by name or roll number, then sign in on the phone used to check in.</p>
-              <Input placeholder="e.g. Riya or 2024CS" value={q} onChange={e => setQ(e.target.value)} className="mb-2 w-full" />
-              <div className="max-h-64 space-y-1 overflow-y-auto">
-                {(users.data?.subjects || []).map(u => (
-                  <button key={u.id} onClick={() => demo(u.id)} className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-50">
-                    <span>{u.name}</span><span className="text-xs text-slate-400">{u.email.split('@')[0].toUpperCase()}</span>
+      </aside>
+
+      {/* right */}
+      <main className="flex flex-col bg-white px-5 py-8 sm:px-10">
+        <div className="mb-10 flex items-center justify-between gap-3">
+          <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900"><ArrowLeft className="h-4 w-4" />Back</Link>
+          <AudienceSwitch mode={mode} />
+        </div>
+
+        <div className="mx-auto w-full max-w-xl">
+          <h1 className="text-2xl font-semibold tracking-tight">Choose how you want to explore</h1>
+          <p className="mt-1 text-sm text-zinc-500">No password needed for the demo. You can switch roles at any time.</p>
+          <div className="mt-6"><ErrorBox error={err} /></div>
+
+          <div className="space-y-2.5">
+            {ROLES.map(r => {
+              const us = byRole(r.role)
+              const isSub = r.role === 'subject'
+              const expanded = open === r.role
+              const first = us[0]
+              return (
+                <div key={r.role} className={cx('rounded-xl border transition', expanded ? 'border-brand-500 ring-4 ring-brand-50' : 'border-zinc-200 hover:border-zinc-300')}>
+                  <button className="flex w-full items-center gap-4 p-4 text-left" onClick={() => isSub || us.length > 1 ? setOpen(expanded ? null : r.role) : first && demo(first.id)}>
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700"><r.icon className="h-5 w-5" /></div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2"><span className="font-medium text-zinc-900">{r.title}</span>{r.tag && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">{r.tag}</span>}</div>
+                      <div className="mt-0.5 text-sm text-zinc-500">{r.desc}</div>
+                    </div>
+                    <ChevronRight className={cx('h-4 w-4 shrink-0 text-zinc-400 transition', expanded && 'rotate-90')} />
                   </button>
-                ))}
-              </div>
-            </div>
-            <form onSubmit={login} className="rounded-xl bg-white p-5">
-              <h2 className="mb-2 text-sm font-semibold">Email sign-in</h2>
-              <Input placeholder="email" value={email} onChange={e => setEmail(e.target.value)} className="mb-2 w-full" />
-              <Input placeholder="password" type="password" value={pw} onChange={e => setPw(e.target.value)} className="mb-2 w-full" />
-              <Button className="w-full">Sign in</Button>
-            </form>
+                  {expanded && (
+                    <div className="border-t border-zinc-100 p-3">
+                      {isSub && (
+                        <div className="relative mb-2">
+                          <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-zinc-400" />
+                          <Input autoFocus placeholder="Search name or roll number" value={q} onChange={e => setQ(e.target.value)} className="w-full pl-9" />
+                        </div>
+                      )}
+                      <div className="scroll-thin grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
+                        {(isSub ? users.data?.subjects || [] : us).slice(0, isSub ? 40 : 12).map(u => (
+                          <button key={u.id} onClick={() => demo(u.id)} className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-zinc-50">
+                            <span className="truncate font-medium text-zinc-800">{u.name}</span>
+                            <span className="shrink-0 text-xs text-zinc-400">{isSub ? u.email.split('@')[0].toUpperCase() : u.department || ''}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="mt-8 border-t border-zinc-100 pt-6">
+            {!showEmail ? (
+              <button onClick={() => setShowEmail(true)} className="text-sm text-zinc-500 hover:text-zinc-900">Have an account? <span className="font-medium text-brand-600">Sign in with email</span></button>
+            ) : (
+              <form onSubmit={login} className="space-y-3">
+                <Input placeholder="you@institution.edu" value={email} onChange={e => setEmail(e.target.value)} className="h-10 w-full" />
+                <Input placeholder="Password" type="password" value={pw} onChange={e => setPw(e.target.value)} className="h-10 w-full" />
+                <Button size="lg" variant="dark" className="w-full">Sign in</Button>
+              </form>
+            )}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   )
 }

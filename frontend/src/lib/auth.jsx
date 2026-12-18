@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { getSession } from './api'
+import { useModeChoice } from './mode'
 
 const Ctx = createContext(null)
 
@@ -14,4 +15,4 @@ export function AuthProvider({ children }) {
 }
 
 export const useAuth = () => useContext(Ctx)
-export const useMode = () => useContext(Ctx)?.tenant?.mode || 'education'
+export const useMode = () => useModeChoice(useContext(Ctx)?.tenant?.mode || 'education')

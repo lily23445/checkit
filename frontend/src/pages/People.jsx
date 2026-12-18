@@ -13,11 +13,11 @@ export default function People() {
       {d.isLoading ? <Spinner /> : (
         <Card pad={false}>
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2">Name</th><th>ID</th><th>Role</th><th>Dept</th><th>Group</th><th>Residence</th></tr></thead>
+            <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr><th className="px-3 py-2">Name</th><th>ID</th><th>Role</th><th>Dept</th><th>Group</th><th>Residence</th></tr></thead>
             <tbody>{d.data.map(p => (
-              <tr key={p.id} className="border-t border-slate-100 hover:bg-slate-50">
+              <tr key={p.id} className="border-t border-zinc-100 hover:bg-zinc-50">
                 <td className="px-3 py-1.5"><Link className="font-medium hover:underline" to={`/people/${p.id}`}>{p.name}</Link></td>
-                <td className="text-slate-500">{p.external_id}</td><td>{p.role}</td><td>{p.department}</td><td>{p.group_id}</td>
+                <td className="text-zinc-500">{p.external_id}</td><td>{p.role}</td><td>{p.department}</td><td>{p.group_id}</td>
                 <td>{p.residence === 'hostel' ? <Badge tone="violet">hostel</Badge> : 'day'}{p.is_minor && <Badge tone="amber" className="ml-1">minor</Badge>}</td>
               </tr>))}</tbody>
           </table>

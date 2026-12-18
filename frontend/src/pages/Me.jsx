@@ -40,8 +40,8 @@ function LeaveRequest({ onDone, exceptions }) {
         <Input placeholder="Reason" value={note} onChange={e => setNote(e.target.value)} className="flex-1" />
         <Button onClick={submit} disabled={!start || !end}>Submit</Button>
       </div>
-      {msg && <p className="mt-2 text-sm text-slate-600">{msg}</p>}
-      <ul className="mt-3 space-y-1 text-xs text-slate-600">{exceptions.map(x => <li key={x.id}>{x.type} · {new Date(x.start_ts).toLocaleDateString()} → {new Date(x.end_ts).toLocaleDateString()} · <b>{x.status}</b> {x.note && `— ${x.note}`}</li>)}</ul>
+      {msg && <p className="mt-2 text-sm text-zinc-600">{msg}</p>}
+      <ul className="mt-3 space-y-1 text-xs text-zinc-600">{exceptions.map(x => <li key={x.id}>{x.type} · {new Date(x.start_ts).toLocaleDateString()} → {new Date(x.end_ts).toLocaleDateString()} · <b>{x.status}</b> {x.note && `— ${x.note}`}</li>)}</ul>
     </Card>
   )
 }

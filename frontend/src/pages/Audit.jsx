@@ -16,15 +16,15 @@ export default function Audit() {
       {log.isLoading ? <Spinner /> : (
         <Card pad={false}>
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2">When</th><th>Who</th><th>Action</th><th>Target</th><th>Change</th><th>Note</th><th>Hash</th></tr></thead>
+            <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr><th className="px-3 py-2">When</th><th>Who</th><th>Action</th><th>Target</th><th>Change</th><th>Note</th><th>Hash</th></tr></thead>
             <tbody>{log.data.map(a => (
-              <tr key={a.id} className="border-t border-slate-100">
+              <tr key={a.id} className="border-t border-zinc-100">
                 <td className="px-3 py-1.5 whitespace-nowrap text-xs">{fmtDateTime(a.at)}</td><td className="text-xs">{a.actor}</td><td><Badge>{a.action}</Badge></td>
-                <td className="font-mono text-[11px] text-slate-500">{a.target_id}</td>
+                <td className="font-mono text-[11px] text-zinc-500">{a.target_id}</td>
                 <td className="text-xs">{a.before?.status && `${a.before.status} → `}{a.after?.status || ''}{a.after?.dismiss_reason_code ? ` (${a.after.dismiss_reason_code})` : ''}</td>
-                <td className="max-w-xs truncate text-xs text-slate-500">{a.note}</td><td className="font-mono text-[10px] text-slate-400">{a.hash}</td>
+                <td className="max-w-xs truncate text-xs text-zinc-500">{a.note}</td><td className="font-mono text-[10px] text-zinc-400">{a.hash}</td>
               </tr>))}
-              {!log.data.length && <tr><td colSpan={7} className="p-6 text-center text-slate-500">No actions yet — review a case to see it here.</td></tr>}</tbody>
+              {!log.data.length && <tr><td colSpan={7} className="p-6 text-center text-zinc-500">No actions yet — review a case to see it here.</td></tr>}</tbody>
           </table>
         </Card>
       )}

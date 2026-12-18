@@ -24,7 +24,7 @@ function Graph({ nodes, edges, communities }) {
   const colors = ['#e11d48', '#7c3aed', '#0891b2', '#d97706', '#059669', '#4f46e5', '#db2777']
   const name = Object.fromEntries(nodes.map(n => [n.id, n.name]))
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-lg bg-slate-50">
+    <svg viewBox={`0 0 ${W} ${H}`} className="max-h-[420px] w-full rounded-xl bg-zinc-50">
       {edges.map((e, i) => <line key={i} x1={pos[e.a]?.x} y1={pos[e.a]?.y} x2={pos[e.b]?.x} y2={pos[e.b]?.y} stroke={e.flag ? '#e11d48' : '#94a3b8'} strokeWidth={Math.min(6, 1 + e.lift / 3)} opacity={0.7} />)}
       {nodes.map(n => <g key={n.id}><circle cx={pos[n.id].x} cy={pos[n.id].y} r={7} fill={colors[(comm[n.id] ?? 0) % colors.length]} /><text x={pos[n.id].x + 9} y={pos[n.id].y + 3} fontSize="10" fill="#334155">{name[n.id]}</text></g>)}
     </svg>
@@ -38,21 +38,21 @@ export default function BuddyPairs() {
   return (
     <div>
       <PageHeader title="Buddy pairs" sub="A's mark lands right next to B's (different phone) on days A never entered campus — but rarely on A's normal days. Friends who always sit together have lift ≈ 1 and do not appear." />
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card title={`Co-attendance network (${nodes.length} people, ${communities.filter(c => c.length >= 3).length} group(s) of 3+)`}>
-          {nodes.length ? <Graph nodes={nodes} edges={edges} communities={communities} /> : <p className="text-sm text-slate-500">No suspicious pairs.</p>}
-          <p className="mt-2 text-xs text-slate-500">Red edges are already flagged (rule B1). Colours = Louvain communities (possible proxy rings).</p>
+      <div className="grid gap-6 2xl:grid-cols-5">
+        <Card className="2xl:col-span-2" title={`Co-attendance network (${nodes.length} people, ${communities.filter(c => c.length >= 3).length} group(s) of 3+)`}>
+          {nodes.length ? <Graph nodes={nodes} edges={edges} communities={communities} /> : <p className="text-sm text-zinc-500">No suspicious pairs.</p>}
+          <p className="mt-2 text-xs text-zinc-500">Red edges are already flagged (rule B1). Colours = Louvain communities (possible proxy rings).</p>
         </Card>
-        <Card title="Pairs" pad={false}>
+        <Card className="2xl:col-span-3" title="Pairs" subtitle="Lift = how much more often they mark together on no-entry days than normally" pad={false}>
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-1.5">Marked without evidence</th><th>Next to</th><th>Days</th><th>Together on those</th><th>Normally</th><th>Lift</th><th></th></tr></thead>
+            <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr><th className="px-3 py-1.5">Marked without evidence</th><th>Next to</th><th>Days</th><th>Together on those</th><th>Normally</th><th>Lift</th><th></th></tr></thead>
             <tbody>{edges.map((e, i) => (
-              <tr key={i} className="border-t border-slate-100">
+              <tr key={i} className="border-t border-zinc-100">
                 <td className="px-3 py-1.5"><Link to={`/people/${e.a}`} className="hover:underline">{e.a_name}</Link></td>
                 <td><Link to={`/people/${e.b}`} className="hover:underline">{e.b_name}</Link></td>
                 <td>{e.support_days}</td><td>{Math.round(e.concentration * 100)}%</td><td>{Math.round(e.baseline * 100)}%</td>
                 <td><Badge tone={e.lift >= 6 ? 'red' : 'amber'}>{e.lift}×</Badge></td>
-                <td>{e.flag ? <StatusBadge s={e.flag.status} /> : <span className="text-xs text-slate-400">watch</span>}</td>
+                <td>{e.flag ? <StatusBadge s={e.flag.status} /> : <span className="text-xs text-zinc-400">watch</span>}</td>
               </tr>))}</tbody>
           </table>
         </Card>

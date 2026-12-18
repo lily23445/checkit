@@ -41,7 +41,7 @@ export default function Capture() {
   const myCourses = (cat.data?.courses || []).filter(c => !isCap || c.department === s.user.department)
   return (
     <div>
-      <PageHeader title="Capture" sub={`One scan per ${L(mode, 'session').toLowerCase()}. Your ${L(mode, 'sessions').toLowerCase()} for today are pre-loaded from the timetable.`} />
+      <PageHeader title="Take attendance" sub={`One scan per ${L(mode, 'session').toLowerCase()}. Your ${L(mode, 'sessions').toLowerCase()} for today are pre-loaded from the timetable.`} />
       <ErrorBox error={err} />
       {msg && <div className="mb-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-800">{msg}</div>}
       <Card title="Start an ad-hoc session now (demo / extra class)" className="mb-4">
@@ -55,19 +55,19 @@ export default function Capture() {
         {sessions.isLoading ? <Spinner /> : (
           <table className="w-full text-sm">
             <tbody>{sessions.data.map(x => (
-              <tr key={x.id} className="border-t border-slate-100">
+              <tr key={x.id} className="border-t border-zinc-100">
                 <td className="px-3 py-2 tabular-nums">{fmtTime(x.start_ts)}–{fmtTime(x.end_ts)}</td>
-                <td><Link to={`/sessions/${x.id}`} className="font-medium hover:underline">{x.course_code}</Link> <span className="text-slate-500">{x.course_name}</span></td>
+                <td><Link to={`/sessions/${x.id}`} className="font-medium hover:underline">{x.course_code}</Link> <span className="text-zinc-500">{x.course_name}</span></td>
                 <td>{x.room}</td><td><Badge>{x.capture_mode}</Badge></td><td><StatusBadge s={x.status} /></td>
                 <td className="space-x-1 py-2 pr-3 text-right">
                   <Button size="sm" onClick={() => startQr(x.id)}><QrCode className="h-3.5 w-3.5" />QR</Button>
                   <Button size="sm" variant="secondary" onClick={() => setRoll(x)}><ClipboardList className="h-3.5 w-3.5" />Roll call</Button>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs"><Camera className="h-3.5 w-3.5" />Register photo
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-xs"><Camera className="h-3.5 w-3.5" />Register photo
                     <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => e.target.files[0] && upload(x.id, e.target.files[0])} /></label>
                   <Button size="sm" variant="ghost" onClick={() => change(x.id)}>Report change</Button>
                 </td>
               </tr>))}
-              {!sessions.data.length && <tr><td className="p-6 text-center text-slate-500">No sessions today. Start an ad-hoc one above.</td></tr>}
+              {!sessions.data.length && <tr><td className="p-6 text-center text-zinc-500">No sessions today. Start an ad-hoc one above.</td></tr>}
             </tbody>
           </table>
         )}
@@ -92,7 +92,7 @@ function RollCall({ session, onClose }) {
         {d.isLoading ? <Spinner /> : (
           <div className="grid grid-cols-2 gap-1 text-sm">
             {d.data.roster.map(r => (
-              <label key={r.person_id} className="flex items-center gap-2 rounded px-1 hover:bg-slate-50">
+              <label key={r.person_id} className="flex items-center gap-2 rounded px-1 hover:bg-zinc-50">
                 <input type="checkbox" checked={sel.has(r.person_id) || ['present', 'late'].includes(r.status)} disabled={['present', 'late'].includes(r.status)}
                   onChange={e => { const n = new Set(sel); e.target.checked ? n.add(r.person_id) : n.delete(r.person_id); setSel(n) }} />{r.name}
               </label>))}
@@ -103,7 +103,7 @@ function RollCall({ session, onClose }) {
           <Button variant="secondary" onClick={onClose}>Close</Button>
           {res && <span className="text-sm text-emerald-700">{res}</span>}
         </div>
-        <p className="mt-2 text-xs text-slate-500">Manual marks are cross-checked against gate entries and other check-ins; large unsupported batches are reviewed by the Dean.</p>
+        <p className="mt-2 text-xs text-zinc-500">Manual marks are cross-checked against gate entries and other check-ins; large unsupported batches are reviewed by the Dean.</p>
       </div>
     </div>
   )

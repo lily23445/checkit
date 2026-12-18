@@ -16,14 +16,14 @@ export default function Exceptions() {
       {d.isLoading ? <Spinner /> : (
         <Card pad={false}>
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2">Person</th><th>Type</th><th>From</th><th>To</th><th>Note</th><th>Status</th><th></th></tr></thead>
+            <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr><th className="px-3 py-2">Person</th><th>Type</th><th>From</th><th>To</th><th>Note</th><th>Status</th><th></th></tr></thead>
             <tbody>{d.data.map(x => (
-              <tr key={x.id} className="border-t border-slate-100">
+              <tr key={x.id} className="border-t border-zinc-100">
                 <td className="px-3 py-1.5">{x.person}</td><td>{x.type}</td><td>{fmtDateTime(x.start_ts)}</td><td>{fmtDateTime(x.end_ts)}</td>
-                <td className="text-xs text-slate-500">{x.note}</td><td><StatusBadge s={x.status} /></td>
+                <td className="text-xs text-zinc-500">{x.note}</td><td><StatusBadge s={x.status} /></td>
                 <td className="space-x-1 pr-3 text-right">{x.status === 'pending' && <><Button size="sm" variant="success" onClick={() => act(x.id, 'approve')}>Approve</Button><Button size="sm" variant="secondary" onClick={() => act(x.id, 'reject')}>Reject</Button></>}</td>
               </tr>))}
-              {!d.data.length && <tr><td colSpan={7} className="p-6 text-center text-slate-500">Nothing {status}.</td></tr>}</tbody>
+              {!d.data.length && <tr><td colSpan={7} className="p-6 text-center text-zinc-500">Nothing {status}.</td></tr>}</tbody>
           </table>
         </Card>
       )}
