@@ -46,6 +46,8 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     user = db.get(User, payload["sub"])
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Unknown user")
+    from backend.core.tenant_filter import set_tenant
+    set_tenant(db, user.tenant_id)  # from here on this request only reads its own institution's data
     return user
 
 

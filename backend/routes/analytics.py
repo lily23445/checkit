@@ -125,10 +125,11 @@ def rules_analytics(db: DbSession = Depends(get_db), user: User = Depends(requir
 @router.get("/analytics/eval")
 def evaluate(db: DbSession = Depends(get_db), user: User = Depends(require(*REVIEWERS))):
     """Precision / recall of each rule against the planted ground truth in the synthetic dataset."""
-    labels = list(db.execute(select(SeedLabel)).scalars())
+    labels = list(db.execute(select(SeedLabel).where(SeedLabel.tenant_id == user.tenant_id)).scalars())
     if not labels:
         return {"available": False}
-    flags = list(db.execute(select(Flag.rule_or_model, Flag.person_ids, Flag.day, Flag.evidence)).all())
+    flags = list(db.execute(select(Flag.rule_or_model, Flag.person_ids, Flag.day, Flag.evidence)
+                            .where(Flag.tenant_id == user.tenant_id)).all())
     proxy = [l for l in labels if l.kind == "proxy"]
     legit = [l for l in labels if l.kind == "legit"]
     proxy_keys = defaultdict(set)  # person -> days (None = any)

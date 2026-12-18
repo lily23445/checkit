@@ -45,17 +45,27 @@ def login(body: LoginIn, db: DbSession = Depends(get_db)):
 
 
 @router.get("/demo-users")
-def demo_users(q: str = "", db: DbSession = Depends(get_db)):
-    """Role switcher for demos. Disabled when DEMO_MODE=false."""
+def demo_users(q: str = "", mode: str = "education", db: DbSession = Depends(get_db)):
+    """Role switcher for demos: the people of the demo institution for this audience (a college for
+    education, a company for organization), never a mix. Disabled when DEMO_MODE=false."""
     if not get_settings().demo_mode:
         raise HTTPException(404)
-    staff = db.execute(select(User).where(User.role != "subject").order_by(User.role, User.name)).scalars().all()
-    sq = select(User).where(User.role == "subject")
+    from sqlalchemy import func
+    from backend.models import Tenant
+    tenant = (db.execute(select(Tenant).where(Tenant.mode == mode).order_by(Tenant.id)).scalars().first()
+              or db.execute(select(Tenant).order_by(Tenant.id)).scalars().first())
+    if tenant is None:
+        return {"tenant": None, "staff": [], "subjects": [], "subject_count": 0}
+    staff = db.execute(select(User).where(User.tenant_id == tenant.id, User.role != "subject")
+                       .order_by(User.role, User.name)).scalars().all()
+    sq = select(User).where(User.tenant_id == tenant.id, User.role == "subject")
     if q:
         sq = sq.join(Person, Person.id == User.person_id).where(
             or_(Person.name.ilike(f"%{q}%"), Person.external_id.ilike(f"%{q}%")))
     subjects = db.execute(sq.order_by(User.name).limit(25)).scalars().all()
-    return {"staff": [user_out(u) for u in staff], "subjects": [user_out(u) for u in subjects]}
+    n = db.execute(select(func.count()).select_from(User).where(User.tenant_id == tenant.id, User.role == "subject")).scalar()
+    return {"tenant": {"id": tenant.id, "name": tenant.name, "mode": tenant.mode}, "subject_count": n,
+            "staff": [user_out(u) for u in staff], "subjects": [user_out(u) for u in subjects]}
 
 
 @router.post("/demo-login")

@@ -26,7 +26,7 @@ export default function Login() {
   const [showEmail, setShowEmail] = useState(false)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
-  const users = useQuery({ queryKey: ['demo-users', q], queryFn: () => api(`/api/auth/demo-users?q=${encodeURIComponent(q)}`) })
+  const users = useQuery({ queryKey: ['demo-users', mode, q], queryFn: () => api(`/api/auth/demo-users?mode=${mode}&q=${encodeURIComponent(q)}`), retry: 2, refetchInterval: (query) => query.state.status === 'error' ? 5000 : false })
 
   const done = (s) => { setSession(s); nav(next || homeFor(s.user.role), { replace: true }) }
   const demo = async (id) => { try { done(await api('/api/auth/demo-login', { method: 'POST', body: { user_id: id } })) } catch (e) { setErr(e) } }
@@ -50,7 +50,7 @@ export default function Login() {
         <Link to="/" className="relative flex items-center gap-2"><Logo /><span className="text-lg font-semibold">CheckIt</span></Link>
         <div className="relative mt-auto">
           <h2 className="text-3xl leading-tight font-semibold tracking-tight">Every mark, cross-checked.<br />Every decision, human.</h2>
-          <p className="mt-4 max-w-sm text-zinc-400">This demo holds one month of data for 480 {L(mode, 'subjects').toLowerCase()}, with planted proxy cases. Pick a role to see the product from that person's side.</p>
+          <p className="mt-4 max-w-sm text-zinc-400">{users.data?.tenant ? <>This demo of <span className="text-white">{users.data.tenant.name}</span> holds {users.data.subject_count} {L(mode, 'subjects').toLowerCase()} and their recent attendance, with planted proxy cases.</> : 'This demo holds recent attendance data with planted proxy cases.'} Pick a role to see the product from that person's side.</p>
         </div>
       </aside>
 
@@ -66,7 +66,7 @@ export default function Login() {
           <p className="mt-1 text-sm text-zinc-500">No password needed for the demo. You can switch roles at any time.</p>
           <div className="mt-6">
             {notice && <div role="status" className="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">{notice}</div>}
-            {!showEmail && <ErrorBox error={err} />}
+            {!showEmail && <ErrorBox error={err || users.error} />}
           </div>
 
           <div className="space-y-2.5">

@@ -2,10 +2,23 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.core.db import init_db
+from backend.core import tenant_filter  # noqa: F401  (limits every signed-in request to its own institution)
 
 from backend.routes import analytics, auth, automation, capture, events, flags, misc, passkeys, people, reports, sessions, setup
 
 app = FastAPI(title="CheckIt — Smart Attendance Irregularity & Proxy Detection", version="1.0.0")
+
+
+from fastapi import Request  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+from sqlalchemy.exc import OperationalError  # noqa: E402
+
+
+@app.exception_handler(OperationalError)
+async def _db_unreachable(request: Request, exc: OperationalError):
+    # Usually the internet dropped. The app recovers by itself once it is back; say so instead of a bare 500.
+    return JSONResponse(status_code=503, content={"detail": "Can't reach the database right now. Check the "
+                                                            "internet connection and try again in a moment."})
 init_db()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
