@@ -188,7 +188,9 @@ def train(db, log=print) -> dict:
     final = HistGradientBoostingClassifier(**params).fit(X, y, sample_weight=w)
     ART_DIR.mkdir(parents=True, exist_ok=True)
     medians = np.median(X, axis=0)
-    joblib.dump({"model": final, "features": FEATURES, "medians": medians, "metrics": metrics}, ART_PATH)
+    import sklearn
+    joblib.dump({"model": final, "features": FEATURES, "medians": medians, "metrics": metrics,
+                 "sklearn": sklearn.__version__}, ART_PATH)
     (ART_DIR / "case_risk_metrics.json").write_text(json.dumps(metrics, indent=2))
     with _lock:
         _cache.clear()
@@ -204,11 +206,41 @@ def load():
         if "art" not in _cache:
             if not ART_PATH.exists():
                 return None
-            art = joblib.load(ART_PATH)
-            if art.get("features") != FEATURES:
+            import sklearn
+            try:
+                art = joblib.load(ART_PATH)
+            except Exception:  # noqa: BLE001 - saved by an incompatible library version
+                return None
+            # a model saved by another scikit-learn version may predict wrongly: retrain instead
+            if art.get("features") != FEATURES or art.get("sklearn") != sklearn.__version__:
                 return None
             _cache["art"] = art
         return _cache["art"]
+
+
+def ensure_trained_async(log=print) -> bool:
+    """At start-up: if this machine has no usable model (fresh clone, other scikit-learn version), train one in
+    the background from the shared database. Returns True if training was started."""
+    if load() is not None:
+        return False
+    import threading
+    from backend.core.db import SessionLocal
+
+    def job():
+        db = SessionLocal()
+        try:
+            if db.execute(select(Case.id).limit(1)).first() is None:
+                return  # nothing to learn from yet
+            log("risk model: no usable model on this machine, training one now…")
+            train(db, log=log)
+            db.commit()
+        except Exception as e:  # noqa: BLE001
+            log(f"risk model: training failed: {e}")
+            db.rollback()
+        finally:
+            db.close()
+    threading.Thread(target=job, name="risk-model-train", daemon=True).start()
+    return True
 
 
 def score_cases(db, cases: list[Case]) -> None:

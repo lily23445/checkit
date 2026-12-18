@@ -1,65 +1,80 @@
 {
-  "trained_at": "2026-12-18T11:18:28.801908+00:00",
-  "cases": 413,
+  "trained_at": "2026-12-18T17:01:06.841531+00:00",
+  "cases": 426,
   "positives": 235,
   "label_sources": {
     "reviewer": 0,
     "ground_truth": 235,
-    "unlabelled_noise": 178
+    "unlabelled_noise": 191
   },
-  "test_cases": 90,
-  "test_positives": 42,
+  "test_cases": 102,
+  "test_positives": 52,
   "model": {
-    "roc_auc": 0.999,
-    "avg_precision": 0.999,
-    "precision_at_k": 0.976
+    "roc_auc": 0.991,
+    "avg_precision": 0.992,
+    "precision_at_k": 0.923
   },
   "rules_only": {
-    "roc_auc": 0.405,
-    "avg_precision": 0.602,
-    "precision_at_k": 0.31
+    "roc_auc": 0.63,
+    "avg_precision": 0.742,
+    "precision_at_k": 0.577
   },
-  "k": 42,
+  "k": 52,
   "model_without_history": {
-    "roc_auc": 0.993,
-    "avg_precision": 0.989,
-    "precision_at_k": 0.976
+    "roc_auc": 0.967,
+    "avg_precision": 0.96,
+    "precision_at_k": 0.904
   },
   "top_features": [
     {
-      "feature": "weak_share_day",
-      "label": "weak evidence that day",
-      "importance": 0.1472
-    },
-    {
       "feature": "prior_flag_days",
       "label": "flagged on other days",
-      "importance": 0.0237
+      "importance": 0.0613
     },
     {
-      "feature": "gate_entries_day",
-      "label": "gate entries that day",
-      "importance": 0.0037
+      "feature": "weak_share_day",
+      "label": "weak evidence that day",
+      "importance": 0.0597
     },
     {
       "feature": "rule_confidence",
       "label": "rule confidence",
-      "importance": 0.0033
+      "importance": 0.01
     },
     {
-      "feature": "max_severity",
-      "label": "severity",
-      "importance": 0.0013
+      "feature": "gate_entries_day",
+      "label": "gate entries that day",
+      "importance": 0.0053
+    },
+    {
+      "feature": "present_day",
+      "label": "classes marked that day",
+      "importance": 0.0034
     },
     {
       "feature": "sig_C1",
       "label": "Present in class but no campus entry",
-      "importance": 0.0002
+      "importance": 0.0019
+    },
+    {
+      "feature": "attendance_rate",
+      "label": "overall attendance",
+      "importance": 0.0014
     },
     {
       "feature": "n_rules",
       "label": "kinds of signal",
-      "importance": 0.0001
+      "importance": 0.0014
+    },
+    {
+      "feature": "is_pattern",
+      "label": "multi-week pattern",
+      "importance": 0.0004
+    },
+    {
+      "feature": "sig_P3",
+      "label": "Marked from outside campus network",
+      "importance": 0.0003
     }
   ]
 }

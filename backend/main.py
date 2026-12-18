@@ -21,6 +21,8 @@ def health():
 @app.on_event("startup")
 def _start_scheduler():
     from backend.core.config import get_settings
+    from backend.detection import risk_model
+    risk_model.ensure_trained_async()
     if get_settings().run_scheduler:
         from backend.services import scheduler
         scheduler.start()
