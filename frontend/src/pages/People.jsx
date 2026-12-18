@@ -54,13 +54,18 @@ function AddPerson({ onClose }) {
   const set = k => e => setF({ ...f, [k]: e?.target ? e.target.value : e })
   const o = opts.data
   const dept = f.department || o?.default_department || ''
+  const isStudent = f.role === 'subject'
   const toggleCourse = id => setF({ ...f, course_ids: f.course_ids.includes(id) ? f.course_ids.filter(x => x !== id) : [...f.course_ids, id] })
 
   const submit = async e => {
     e.preventDefault()
     setErr(null); setBusy(true)
     try {
-      const r = await api('/api/people', { method: 'POST', body: { ...f, department: dept || null, password: f.password || null } })
+      const r = await api('/api/people', { method: 'POST', body: {
+        ...f, department: f.role === 'admin' ? null : dept || null,
+        group_id: isStudent ? f.group_id || null : null, residence: isStudent ? f.residence : null,
+        password: f.password || null,
+      } })
       setDone(r)
       qc.invalidateQueries({ queryKey: ['people'] })
     } catch (x) { setErr(x) } finally { setBusy(false) }
@@ -105,11 +110,15 @@ function AddPerson({ onClose }) {
             {o.roles.length > 1 && (
               <Field label="Role"><Select value={f.role} onChange={set('role')} className="w-full" options={o.roles.map(r => ({ value: r, label: ROLE_LABEL(mode)[r] || r }))} /></Field>
             )}
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Department"><Select value={dept} onChange={set('department')} className="w-full" options={[{ value: '', label: '—' }, ...o.departments.map(x => ({ value: x, label: x }))]} /></Field>
-              <Field label={mode === 'organization' ? 'Team' : 'Division'}><Select value={f.group_id} onChange={set('group_id')} className="w-full" options={[{ value: '', label: '—' }, ...o.groups.filter(g => !dept || g.startsWith(dept)).map(x => ({ value: x, label: x }))]} /></Field>
-              <Field label="Residence"><Select value={f.residence} onChange={set('residence')} className="w-full" options={[{ value: 'day', label: 'Day scholar' }, { value: 'hostel', label: 'Hostel' }]} /></Field>
-            </div>
+            {f.role !== 'admin' && (
+              <div className={`grid gap-3 ${isStudent ? 'sm:grid-cols-3' : 'sm:grid-cols-1'}`}>
+                <Field label="Department"><Select value={dept} onChange={set('department')} className="w-full" options={[{ value: '', label: '—' }, ...o.departments.map(x => ({ value: x, label: x }))]} /></Field>
+                {isStudent && <>
+                  <Field label={mode === 'organization' ? 'Team' : 'Division'}><Select value={f.group_id} onChange={set('group_id')} className="w-full" options={[{ value: '', label: '—' }, ...o.groups.filter(g => !dept || g.startsWith(dept)).map(x => ({ value: x, label: x }))]} /></Field>
+                  <Field label="Residence"><Select value={f.residence} onChange={set('residence')} className="w-full" options={[{ value: 'day', label: 'Day scholar' }, { value: 'hostel', label: 'Hostel' }]} /></Field>
+                </>}
+              </div>
+            )}
             {f.role === 'subject' && o.courses.length > 0 && (
               <Field label="Enrol in classes" group>
                 <div className="scroll-thin max-h-40 space-y-1 overflow-y-auto rounded-lg p-2 ring-1 ring-zinc-200">
