@@ -3,28 +3,35 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import AttendanceView from '../components/AttendanceView'
 import AttendancePlanner from '../components/AttendancePlanner'
+import TimesheetCard from '../components/TimesheetCard'
+import { useMode } from '../lib/auth'
 import { Button, Card, ErrorBox, Input, PageHeader, Select, Spinner } from '../components/ui'
 
 export default function Me() {
   const qc = useQueryClient()
   const d = useQuery({ queryKey: ['me'], queryFn: () => api('/api/me/attendance') })
-  const plan = useQuery({ queryKey: ['me', 'planner'], queryFn: () => api('/api/me/planner') })
+  const org = useMode() === 'organization'
+  // Colleges: the minimum-attendance planner. Companies: the shift timesheet (late marks, hours, LOP).
+  const plan = useQuery({ queryKey: ['me', 'planner'], queryFn: () => api('/api/me/planner'), enabled: !org })
+  const ts = useQuery({ queryKey: ['me', 'timesheet'], queryFn: () => api('/api/workforce/me'), enabled: org })
   if (d.isLoading) return <Spinner />
   if (d.error) return <ErrorBox error={d.error} />
   const appeal = async (flagId, text) => { await api(`/api/flags/${flagId}/note`, { method: 'POST', body: { text } }); qc.invalidateQueries({ queryKey: ['me'] }) }
   return (
     <div>
-      <PageHeader title="My attendance" sub="Where you stand, what it takes to stay above the minimum, and the evidence behind every mark." />
-      {plan.data && <div className="mb-4"><AttendancePlanner plan={plan.data} /></div>}
-      {plan.error && <ErrorBox error={plan.error} />}
+      {org ? <PageHeader title="My timesheet" sub="Your punches, hours, late marks and payable days this month, and the evidence behind every mark." />
+        : <PageHeader title="My attendance" sub="Where you stand, what it takes to stay above the minimum, and the evidence behind every mark." />}
+      {!org && plan.data && <div className="mb-4"><AttendancePlanner plan={plan.data} /></div>}
+      {org && ts.data && <div className="mb-4"><TimesheetCard data={ts.data} /></div>}
+      {(plan.error || ts.error) && <ErrorBox error={plan.error || ts.error} />}
       <AttendanceView data={d.data} subjectView onOverride={appeal} />
-      <LeaveRequest onDone={() => qc.invalidateQueries({ queryKey: ['me'] })} exceptions={d.data.exceptions} />
+      <LeaveRequest org={org} onDone={() => qc.invalidateQueries({ queryKey: ['me'] })} exceptions={d.data.exceptions} />
     </div>
   )
 }
 
-function LeaveRequest({ onDone, exceptions }) {
-  const [type, setType] = useState('medical')
+function LeaveRequest({ org, onDone, exceptions }) {
+  const [type, setType] = useState(org ? 'casual' : 'medical')
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [note, setNote] = useState('')
@@ -36,9 +43,9 @@ function LeaveRequest({ onDone, exceptions }) {
     } catch (e) { setMsg(e.message) }
   }
   return (
-    <Card title="Request leave / OD / late permission" className="mt-4">
+    <Card title={org ? 'Request leave / WFH / late permission' : 'Request leave / OD / late permission'} className="mt-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={type} onChange={setType} options={['medical', 'od', 'sports', 'late_permitted', 'other']} />
+        <Select value={type} onChange={setType} options={org ? [{ value: 'casual', label: 'Casual leave' }, { value: 'sick', label: 'Sick leave' }, { value: 'earned', label: 'Earned leave' }, { value: 'comp_off', label: 'Comp-off' }, { value: 'wfh', label: 'Work from home' }, { value: 'od', label: 'Client visit (on duty)' }, { value: 'late_permitted', label: 'Late permission' }, { value: 'other', label: 'Other (unpaid)' }] : ['medical', 'od', 'sports', 'late_permitted', 'other']} />
         <Input type="datetime-local" value={start} onChange={e => setStart(e.target.value)} />
         <Input type="datetime-local" value={end} onChange={e => setEnd(e.target.value)} />
         <Input placeholder="Reason" value={note} onChange={e => setNote(e.target.value)} className="flex-1" />

@@ -80,7 +80,7 @@ class BulkReviewIn(BaseModel):
 
 class ExceptionIn(BaseModel):
     person_id: str | None = None
-    type: Literal["medical", "od", "sports", "late_permitted", "wfh", "other"]
+    type: Literal["medical", "od", "sports", "late_permitted", "wfh", "other", "sick", "casual", "earned", "comp_off"]
     start_ts: datetime
     end_ts: datetime
     note: str | None = None
