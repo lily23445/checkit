@@ -30,8 +30,11 @@ class UTCDateTime(TypeDecorator):
 
 
 def json_has(col, value: str):
-    """JSON array column contains a string value (jsonb @> '["value"]')."""
-    return col.contains([value])
+    """JSON array column contains a string value."""
+    from backend.core.db import engine
+    if engine.dialect.name == "postgresql":
+        return cast(col, JSONB).contains([value])
+    return cast(col, String).like(f'%"{value}"%')
 
 
 def upsert(db, model, rows: list[dict], index_elements: list[str], update_cols: list[str] | None = None):
