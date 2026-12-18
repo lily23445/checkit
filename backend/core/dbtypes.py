@@ -1,7 +1,7 @@
 """Column types and helpers. CheckIt runs on PostgreSQL only (Supabase in the hosted setup)."""
 from datetime import timezone
 
-from sqlalchemy import DateTime
+from sqlalchemy import DateTime, String, cast
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.types import TypeDecorator
 
