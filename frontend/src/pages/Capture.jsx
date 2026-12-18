@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, Camera, Check, ClipboardList, FileQuestion, Loader2, QrCode, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, Camera, Check, ClipboardList, FileQuestion, FileSpreadsheet, Loader2, QrCode, UserPlus, X } from 'lucide-react'
 import { api, deviceKey } from '../lib/api'
 import { fmtTime, L } from '../lib/format'
 import { useAuth, useMode } from '../lib/auth'
@@ -21,6 +21,7 @@ export default function Capture() {
   const [err, setErr] = useState(null)
   const [msg, setMsg] = useState(null)
   const [reg, setReg] = useState(null) // { session, file }
+  const [sheet, setSheet] = useState(null) // { session, file }
 
   const startQr = async (sid) => { try { await api(`/api/capture/qr/${sid}/start`, { method: 'POST' }); nav(`/capture/qr/${sid}`) } catch (e) { setErr(e) } }
   const adhoc = async () => {
@@ -59,8 +60,10 @@ export default function Capture() {
                 <td className="space-x-1 py-2 pr-3 text-right">
                   <Button size="sm" onClick={() => startQr(x.id)}><QrCode className="h-3.5 w-3.5" />QR</Button>
                   <Button size="sm" variant="secondary" onClick={() => setRoll(x)}><ClipboardList className="h-3.5 w-3.5" />Roll call</Button>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-xs"><Camera className="h-3.5 w-3.5" />Register photo
-                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.target.files[0]; e.target.value = ''; f && setReg({ session: x, file: f }) }} /></label>
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-xs"><Camera className="h-3.5 w-3.5" />Register photo/PDF
+                    <input type="file" accept="image/*,application/pdf,.pdf" className="hidden" onChange={e => { const f = e.target.files[0]; e.target.value = ''; f && setReg({ session: x, file: f }) }} /></label>
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-xs"><FileSpreadsheet className="h-3.5 w-3.5" />Upload CSV/Excel
+                    <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e => { const f = e.target.files[0]; e.target.value = ''; f && setSheet({ session: x, file: f }) }} /></label>
                   <Button size="sm" variant="ghost" onClick={() => change(x.id)}>Report change</Button>
                 </td>
               </tr>))}
@@ -70,7 +73,56 @@ export default function Capture() {
         )}
       </Card>
       {reg && <RegisterReview session={reg.session} file={reg.file} onClose={(saved) => { setReg(null); if (saved != null) setMsg(`Register saved: ${saved} marked present.`); qc.invalidateQueries({ queryKey: ['my-sessions'] }) }} />}
+      {sheet && <SheetUpload session={sheet.session} file={sheet.file} onClose={() => { setSheet(null); qc.invalidateQueries({ queryKey: ['my-sessions'] }) }} />}
       {roll && <RollCall session={roll} onClose={() => { setRoll(null); qc.invalidateQueries({ queryKey: ['my-sessions'] }) }} />}
+    </div>
+  )
+}
+
+function SheetUpload({ session, file, onClose }) {
+  const upload = useQuery({
+    queryKey: ['attendance-sheet', session.id, file.name, file.size, file.lastModified],
+    queryFn: async () => {
+      const form = new FormData()
+      form.append('file', file)
+      return api(`/api/capture/sessions/${session.id}/attendance-sheet`, { method: 'POST', form })
+    },
+    staleTime: Infinity, gcTime: 0, retry: false, refetchOnWindowFocus: false,
+  })
+  const result = upload.data
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-zinc-900/40 p-4 backdrop-blur-[2px]" onClick={onClose}>
+      <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <h3 className="text-base font-semibold text-zinc-900">Attendance sheet — {session.course_code}</h3>
+        <p className="mt-1 text-sm text-zinc-500">{file.name}</p>
+        {upload.isLoading && <p className="py-8 text-center text-sm text-zinc-500">Importing attendance…</p>}
+        {upload.error && <div className="mt-4"><ErrorBox error={upload.error} /></div>}
+        {result && (
+          <div className="mt-4 space-y-3">
+            <p className="text-sm text-zinc-700">
+              {result.created} mark{result.created === 1 ? '' : 's'} imported · {result.duplicate} duplicate{result.duplicate === 1 ? '' : 's'} · {result.skipped_absent} absent row{result.skipped_absent === 1 ? '' : 's'} skipped.
+            </p>
+            {result.unmatched.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <p className="text-sm font-medium text-amber-900">Not in this session’s roster — not imported</p>
+                <ul className="mt-1 max-h-32 overflow-y-auto text-xs text-amber-900">
+                  {result.unmatched.map((row, i) => <li key={`${row.row}-${i}`}>Row {row.row}: {row.external_id}{row.name ? ` · ${row.name}` : ''}</li>)}
+                </ul>
+              </div>
+            )}
+            {result.errors.length > 0 && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
+                <p className="text-sm font-medium text-rose-900">Rows needing correction</p>
+                <ul className="mt-1 max-h-32 overflow-y-auto text-xs text-rose-900">
+                  {result.errors.map((row, i) => <li key={`${row.row}-${i}`}>Row {row.row}: {row.error}</li>)}
+                </ul>
+              </div>
+            )}
+            {result.errors.length === 0 && result.unmatched.length === 0 && <p className="text-xs text-emerald-700">All sheet IDs matched the enrolled roster.</p>}
+          </div>
+        )}
+        <div className="mt-5 flex justify-end"><Button variant="secondary" onClick={onClose}>Close</Button></div>
+      </div>
     </div>
   )
 }
@@ -190,7 +242,9 @@ function RegisterReview({ session, file, onClose }) {
         {res && pick && (
           <div className="grid min-h-0 flex-1 md:grid-cols-[280px_minmax(0,1fr)]">
             <div className="hidden min-h-0 overflow-y-auto border-r border-zinc-100 bg-zinc-50 p-4 md:block">
-              {preview && <img src={preview} alt="Uploaded register" className="w-full rounded-lg ring-1 ring-zinc-200" />}
+              {preview && (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)
+                ? <object data={preview} type="application/pdf" aria-label="Uploaded register" className="h-[28rem] w-full rounded-lg ring-1 ring-zinc-200" />
+                : <img src={preview} alt="Uploaded register" className="w-full rounded-lg ring-1 ring-zinc-200" />)}
               <div className="mt-4 grid grid-cols-2 gap-2 text-center">
                 <SumBox n={res.summary.present} l="read as present" c="text-emerald-600" />
                 <SumBox n={res.summary.absent} l="read as absent" />

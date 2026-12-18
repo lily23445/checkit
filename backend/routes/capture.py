@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
+from backend.adapters import erp_csv
 from backend.core import audit
 from backend.core.db import get_db
 from backend.core.security import current_user, require
@@ -120,6 +121,37 @@ def _roster(db, s: Session) -> list[dict]:
     rows = db.execute(select(Person).join(Enrollment, Enrollment.person_id == Person.id)
                       .where(Enrollment.course_id == s.course_id)).scalars()
     return [{"person_id": p.id, "external_id": p.external_id, "name": p.name} for p in rows]
+
+
+@router.post("/sessions/{sid}/attendance-sheet")
+async def attendance_sheet(sid: str, file: UploadFile = File(...), db: DbSession = Depends(get_db),
+                           user: User = Depends(require("capturer"))):
+    s = _own_session(db, user, sid)
+    if s.tenant_id != user.tenant_id:
+        raise HTTPException(404, "Unknown session")
+    try:
+        parsed = erp_csv.parse_session_sheet(await file.read(), file.filename or "", s.id, _roster(db, s))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+    from backend.services.ingest import ingest_event
+
+    created_events, errors = [], parsed["errors"]
+    counts = {"created": 0, "duplicate": 0, "error": 0}
+    for event in parsed["events"]:
+        attendance_event, outcome = ingest_event(db, user.tenant_id, event)
+        counts[outcome] += 1
+        if outcome == "created":
+            created_events.append(attendance_event)
+
+    detection = after_ingest(db, user.tenant_id, created_events)
+    audit.record(db, tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name,
+                 action="capture.attendance_sheet", target_type="session", target_id=s.id,
+                 after={**counts, "skipped_absent": parsed["skipped_absent"],
+                        "unmatched": len(parsed["unmatched"]), "row_errors": len(errors)})
+    db.commit()
+    return {"ok": True, "session_id": s.id, **counts, "skipped_absent": parsed["skipped_absent"],
+            "unmatched": parsed["unmatched"], "errors": errors, "detection": detection}
 
 
 @router.post("/register/upload")
