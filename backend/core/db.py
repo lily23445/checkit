@@ -18,7 +18,9 @@ if not _url.startswith("postgresql"):
 engine = create_engine(_url, pool_pre_ping=True, pool_recycle=300, pool_timeout=15,
                        pool_size=_settings.db_pool_size, max_overflow=_settings.db_max_overflow,
                        connect_args={"connect_timeout": 10, "keepalives": 1, "keepalives_idle": 30,
-                                     "keepalives_interval": 10, "keepalives_count": 3})
+                                     "keepalives_interval": 10, "keepalives_count": 3,
+                                     # Supabase transaction pooler (port 6543) cannot keep prepared statements
+                                     **({"prepare_threshold": None} if ":6543/" in _url else {})})
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
