@@ -84,6 +84,14 @@ export default function Setup() {
               <p className="text-xs text-zinc-500">Students see what they must attend to stay above this line. Leave the date empty to assume the end of next month.</p>
             </div>
             <div className="border-t border-zinc-100 pt-2">
+              <div className="font-medium">Fingerprint / face at check-in</div>
+              <div className="mt-1.5"><Select value={c.passkey_mode || 'if_registered'} onChange={v => save({ passkey_mode: v })} options={[
+                { value: 'if_registered', label: 'Once a student registers, every check-in needs it' },
+                { value: 'required', label: 'Required: students must register before checking in' },
+                { value: 'off', label: 'Off' }]} /></div>
+              <p className="mt-1 text-xs text-zinc-500">Uses the phone's own fingerprint or face lock (passkeys). No biometric data reaches CheckIt. Works only on the https:// link.</p>
+            </div>
+            <div className="border-t border-zinc-100 pt-2">
               <div className="font-medium">Web check-in (without QR)</div>
               <p className="text-xs text-zinc-500">For in-person classes. Remote classes are always open for the whole class.</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">Opens in the last

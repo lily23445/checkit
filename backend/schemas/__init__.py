@@ -46,6 +46,7 @@ class QrScanIn(BaseModel):
     device_fp: str
     geo: GeoIn | None = None
     offline_captured_at: datetime | None = None
+    passkey: dict | None = None  # {credential, token}: fingerprint/face confirmation from the phone
 
 
 class PortalCheckinIn(BaseModel):
@@ -53,6 +54,7 @@ class PortalCheckinIn(BaseModel):
     device_fp: str
     geo: GeoIn | None = None
     secure_context: bool | None = None  # page opened over https (browsers only share location there)
+    passkey: dict | None = None
 
 
 class ManualMarkIn(BaseModel):

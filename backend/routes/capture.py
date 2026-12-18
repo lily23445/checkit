@@ -72,7 +72,8 @@ def qr_code(sid: str, db: DbSession = Depends(get_db), user: User = Depends(requ
 
 @router.post("/qr/scan")
 def qr_scan(body: QrScanIn, request: Request, db: DbSession = Depends(get_db), user: User = Depends(current_user)):
-    res = capture.qr_scan(db, user, body, client_ip(request), request.headers.get("user-agent"))
+    res = capture.qr_scan(db, user, body, client_ip(request), request.headers.get("user-agent"),
+                          request.headers.get("origin"))
     db.flush()
     if res.get("event_id") and not res.get("duplicate"):
         e = db.get(AttendanceEvent, res["event_id"])
@@ -90,7 +91,8 @@ def qr_scan_spec(sid: str, body: QrScanIn, request: Request, db: DbSession = Dep
 @router.post("/portal/checkin")
 def portal(body: PortalCheckinIn, request: Request, db: DbSession = Depends(get_db),
            user: User = Depends(current_user)):
-    res = capture.portal_checkin(db, user, body, client_ip(request), request.headers.get("user-agent"))
+    res = capture.portal_checkin(db, user, body, client_ip(request), request.headers.get("user-agent"),
+                                 request.headers.get("origin"))
     db.flush()
     if res.get("event_id"):
         after_ingest(db, user.tenant_id, [db.get(AttendanceEvent, res["event_id"])])

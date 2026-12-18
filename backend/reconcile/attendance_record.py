@@ -17,6 +17,7 @@ from backend.models import AttendanceRecord, Flag
 
 SOURCE_WEIGHT = {"qr": 0.4, "portal": 0.3, "manual": 0.4, "csv": 0.3, "ocr": 0.35, "biometric": 0.6, "face": 0.6}
 W_GATE, W_HOSTEL, W_NET, W_GEO, P_GEO_OUT = 0.35, 0.15, 0.15, 0.1, 0.2
+W_PASSKEY = 0.2  # phone's fingerprint/face lock confirmed at check-in
 
 
 def strength_of(score: float) -> str:
@@ -78,7 +79,7 @@ def compute(ctx: DayContext, db: DbSession, only_sessions: set | None = None) ->
             pe = by_person.get(pid, [])
             person = ctx.persons.get(pid)
             exc = ctx.exception_for(pid, s.start_ts, s.end_ts)
-            signals = {"gate": False, "network": None, "geo": None, "device_bound": None}
+            signals = {"gate": False, "network": None, "geo": None, "device_bound": None, "identity_verified": False}
             score = 0.0
             if pe:
                 best = 0.0
@@ -93,6 +94,8 @@ def compute(ctx: DayContext, db: DbSession, only_sessions: set | None = None) ->
                             w *= 0.6
                     best = max(best, w)
                     m = e.source_metadata or {}
+                    if (m.get("passkey") or {}).get("verified"):
+                        signals["identity_verified"] = True
                     if m.get("on_campus_network") is not None:
                         signals["network"] = bool(signals["network"]) or m["on_campus_network"]
                     if m.get("inside_geofence") is not None and m.get("geo_usable", True):
@@ -106,6 +109,8 @@ def compute(ctx: DayContext, db: DbSession, only_sessions: set | None = None) ->
                     signals["gate"] = None
                 if signals["network"]:
                     score += W_NET
+                if signals["identity_verified"]:
+                    score += W_PASSKEY
                 if signals["geo"] is True:
                     score += W_GEO
                 elif signals["geo"] is False:

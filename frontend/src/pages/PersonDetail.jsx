@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { fmtDateTime } from '../lib/format'
 import AttendanceView from '../components/AttendanceView'
 import AttendancePlanner from '../components/AttendancePlanner'
+import PasskeyAdmin from '../components/PasskeyAdmin'
 import { Badge, Card, ErrorBox, PageHeader, Spinner } from '../components/ui'
 
 export default function PersonDetail() {
@@ -26,6 +27,7 @@ export default function PersonDetail() {
       <PageHeader title={p.name} sub={`${p.external_id} · ${p.role} · ${p.department || ''} ${p.group_id || ''}`}
         actions={<>{p.residence === 'hostel' && <Badge tone="violet">hostel resident</Badge>}{p.is_minor && <Badge tone="amber">minor — guardian consent {p.guardian_consent ? 'on file' : 'missing'}</Badge>}</>} />
       {plan.data?.courses?.length > 0 && <div className="mb-4"><AttendancePlanner plan={plan.data} title="Defaulter outlook" /></div>}
+      {x.person?.role === 'student' || x.person?.role === 'employee' ? <PasskeyAdmin pid={pid} /> : null}
       <AttendanceView data={x} onOverride={override} />
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card title="Registered devices">

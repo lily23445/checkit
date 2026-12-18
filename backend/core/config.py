@@ -45,6 +45,9 @@ DEFAULT_TENANT_CONFIG: dict = {
     # and only from a phone whose location is inside the campus area. Remote classes are exempt.
     "portal_window_minutes": 10,
     "portal_require_location": True,
+    # Fingerprint / face (passkey) at check-in: off | if_registered (once a student registers, every check-in
+    # needs it) | required (students must register before they can check in)
+    "passkey_mode": "if_registered",
     "early_minutes": 15,
     "early_leave_minutes": 10,  # a gate exit more than this before class ends (no re-entry) = left early
     # Defaulter line and term end, used by the student attendance planner and the monthly wrap-up

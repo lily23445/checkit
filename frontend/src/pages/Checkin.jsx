@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCircle2, MapPin, ScanLine, WifiOff, XCircle } from 'lucide-react'
+import { CheckCircle2, Fingerprint, MapPin, ScanLine, WifiOff, XCircle } from 'lucide-react'
 import { api, deviceKey } from '../lib/api'
+import { confirmWithPasskey, hasBiometric, passkeySupported, registerPasskey } from '../lib/passkey'
 import { useAuth } from '../lib/auth'
 import { fmtTime } from '../lib/format'
 import { Button, Card, PageHeader } from '../components/ui'
@@ -24,16 +25,30 @@ export default function Checkin() {
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const [step, setStep] = useState(null)
   const done = useRef(new Set())
   const live = useQuery({ queryKey: ['live'], queryFn: () => api('/api/capture/live-sessions'), refetchInterval: 15000 })
+  const pk = useQuery({ queryKey: ['passkey'], queryFn: () => api('/api/passkey'), retry: false })
+  const needsPasskey = pk.data?.mode !== 'off' && pk.data?.registered_here
+
+  // Fingerprint / face confirmation, when this account has one registered. A cancelled prompt still sends the
+  // attempt (the server records it and explains what to do).
+  const withPasskey = async () => {
+    if (!needsPasskey) return {}
+    setStep('Confirm with your fingerprint or face…')
+    try {
+      const r = await confirmWithPasskey()
+      return r.error ? {} : { passkey: r }
+    } catch { return {} } finally { setStep(null) }
+  }
 
   const submit = async (code) => {
     if (done.current.has(code)) return
     done.current.add(code)
     setBusy(true); setResult(null)
-    const geo = await getGeo()
+    const [geo, pkBody] = await Promise.all([getGeo(), withPasskey()])
     try {
-      const r = await api('/api/capture/qr/scan', { method: 'POST', body: { code, device_fp: deviceKey(), geo } })
+      const r = await api('/api/capture/qr/scan', { method: 'POST', body: { code, device_fp: deviceKey(), geo, ...pkBody } })
       setResult(r)
     } catch (e) {
       if (!navigator.onLine || e instanceof TypeError) {
@@ -60,15 +75,15 @@ export default function Checkin() {
 
   const portal = async (sid) => {
     setBusy(true)
-    const geo = await getGeo()
-    try { setResult(await api('/api/capture/portal/checkin', { method: 'POST', body: { session_id: sid, device_fp: deviceKey(), geo, secure_context: window.isSecureContext } })); live.refetch() }
+    const [geo, pkBody] = await Promise.all([getGeo(), withPasskey()])
+    try { setResult(await api('/api/capture/portal/checkin', { method: 'POST', body: { session_id: sid, device_fp: deviceKey(), geo, secure_context: window.isSecureContext, ...pkBody } })); live.refetch() }
     catch (e) { setResult({ ok: false, message: 'Check-in failed', reason: e.message, next_step: 'Try again, or scan the QR code instead.' }) } finally { setBusy(false) }
   }
 
   return (
     <div className="mx-auto max-w-md">
       <PageHeader title={`Hi, ${s.user.name.split(' ')[0]}`} sub="Scan the code on the classroom screen with your phone camera." />
-      {busy && <Card><div className="py-6 text-center text-zinc-500">Checking in…</div></Card>}
+      {busy && <Card><div className="py-6 text-center text-zinc-500">{step || 'Checking in…'}</div></Card>}
       {result && (
         <div className={'mb-4 rounded-2xl p-6 text-center ' + (result.ok ? 'bg-emerald-50 text-emerald-800' : result.status === 'offline' ? 'bg-sky-50 text-sky-800' : 'bg-rose-50 text-rose-800')}>
           {result.ok ? <CheckCircle2 className="mx-auto h-14 w-14" /> : result.status === 'offline' ? <WifiOff className="mx-auto h-14 w-14" /> : <XCircle className="mx-auto h-14 w-14" />}
@@ -83,6 +98,7 @@ export default function Checkin() {
           )}
         </div>
       )}
+      <BiometricCard pk={pk} />
       <Card title="Scan inside the app">
         {scanning ? <Scanner onCode={(t) => { setScanning(false); const m = t.match(/[?&]c=([^&]+)/); submit(m ? decodeURIComponent(m[1]) : t) }} onCancel={() => setScanning(false)} />
           : <Button className="w-full" size="lg" onClick={() => setScanning(true)}><ScanLine className="h-5 w-5" />Open scanner</Button>}
@@ -105,6 +121,37 @@ export default function Checkin() {
       )}
       <p className="mt-4 text-center text-[11px] text-zinc-400">This phone's ID: …{deviceKey().slice(-6)} · one registered phone per person</p>
     </div>
+  )
+}
+
+function BiometricCard({ pk }) {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const [bio, setBio] = useState(null)
+  useEffect(() => { hasBiometric().then(setBio) }, [])
+  const d = pk.data
+  if (!d || d.mode === 'off') return null
+  const reg = async () => {
+    setBusy(true); setMsg(null)
+    try { await registerPasskey(); setMsg({ ok: true, t: 'Done. From now on every check-in asks for your fingerprint or face, so nobody else can mark you.' }); pk.refetch() }
+    catch (e) { setMsg({ ok: false, t: e.message }) } finally { setBusy(false) }
+  }
+  const c = d.credentials?.[0]
+  return (
+    <Card className="mb-4" title={<span className="flex items-center gap-2"><Fingerprint className="h-4 w-4 text-brand-600" />Fingerprint / face check-in</span>}>
+      {d.registered_here ? (
+        <p className="text-sm text-emerald-800">On. Every check-in is confirmed with your fingerprint or face on your {c?.label || 'phone'} (registered {c?.created_at ? new Date(c.created_at).toLocaleDateString() : ''}). Nobody else can mark you, even with your password.</p>
+      ) : !d.site_ok || !passkeySupported() ? (
+        <p className="text-sm text-zinc-600">{d.site_message || 'Open CheckIt from its https:// link in Chrome or Safari to use your fingerprint or face.'}{d.mode === 'required' && ' Your institution requires this before you can check in.'}</p>
+      ) : (
+        <>
+          <p className="text-sm text-zinc-600">{d.mode === 'required' ? 'Required by your institution. ' : ''}Register your own phone once: after that, only your fingerprint or face can mark your attendance. Your fingerprint never leaves your phone.</p>
+          {bio === false && <p className="mt-2 text-xs text-amber-700">This browser reports no fingerprint/face sensor. A screen-lock PIN may be used instead.</p>}
+          <Button className="mt-3 w-full" onClick={reg} disabled={busy}><Fingerprint className="h-4 w-4" />{busy ? 'Follow the prompt on your phone…' : 'Register fingerprint / face'}</Button>
+        </>
+      )}
+      {msg && <p role="status" className={msg.ok ? 'mt-2 text-sm text-emerald-700' : 'mt-2 text-sm text-rose-700'}>{msg.t}</p>}
+    </Card>
   )
 }
 

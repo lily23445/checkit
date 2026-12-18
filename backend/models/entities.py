@@ -369,3 +369,23 @@ class CalendarEvent(Base):
     cancelled_session_ids: Mapped[list] = mapped_column(JSONB, default=list)  # restored if the event is removed
     created_by: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(TS, default=now)
+
+
+class PasskeyCredential(Base):
+    """A student's registered phone lock (fingerprint / face) for check-in. Only the public key is stored."""
+    __tablename__ = "passkey_credential"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("pk"))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenant.id"), index=True)
+    person_id: Mapped[str] = mapped_column(ForeignKey("person.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(40))
+    credential_id: Mapped[str] = mapped_column(String(400), unique=True)
+    public_key: Mapped[str] = mapped_column(Text)
+    sign_count: Mapped[int] = mapped_column(Integer, default=0)
+    rp_id: Mapped[str] = mapped_column(String(200))
+    aaguid: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    device_fp: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=now)
+    last_used_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(40), nullable=True)

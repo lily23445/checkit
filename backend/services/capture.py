@@ -11,6 +11,7 @@ from backend.models import (
     AttendanceEvent, Device, DeviceBinding, Enrollment, Person, QrSession, Session, User,
 )
 from backend.schemas import EventIn, ManualMarkIn, PortalCheckinIn, QrScanIn
+from backend.services import passkey as passkey_svc
 from backend.services import qr
 from backend.services.geo import geo_check, ip_in_cidrs
 from backend.services.ingest import ingest_event
@@ -31,6 +32,9 @@ MESSAGES = {
     "portal_closed": "Web check-in for this class has closed.",
     "location_required": "Your location is needed to check in from the web.",
     "outside_campus": "You are not on campus.",
+    "passkey_required": "Confirm with your fingerprint or face.",
+    "passkey_failed": "Fingerprint / face check failed.",
+    "passkey_not_registered": "Register your fingerprint or face first.",
 }
 
 
@@ -92,6 +96,21 @@ def explain(status: str, s: Session | None = None, cfg: dict | None = None, code
 
 def _portal_reasons(status: str, s: Session | None, cfg: dict, extra: dict) -> dict:
     from backend.core.timeutil import fmt_local
+    if status.startswith("passkey_"):
+        return {
+            "passkey_required": ("Your account has a fingerprint/face lock, so every check-in must be confirmed with it. "
+                                 "This one wasn't (the prompt was cancelled, or this browser can't show it).",
+                                 "Scan again and confirm with your fingerprint or face when your phone asks. Use the "
+                                 "https:// link of CheckIt in Chrome or Safari."),
+            "passkey_failed": ("The fingerprint/face confirmation didn't match the lock registered to your account, "
+                               "so the mark was not accepted. The attempt has been recorded.",
+                               "Use your own registered phone. If you changed phones, ask your teacher to reset your "
+                               "fingerprint/face lock, then register again."),
+            "passkey_not_registered": ("Your institution requires a fingerprint/face lock for check-in, and you haven't "
+                                       "registered one yet.",
+                                       "On the Check in page, press 'Register fingerprint / face' on your own phone, "
+                                       "then scan again."),
+        }
     if not status.startswith(("portal_", "location_", "outside_")):
         return {}
     title = s.title if s else "this class"
@@ -180,7 +199,7 @@ def _network_meta(ip: str | None, geo, cfg: dict) -> dict:
             "geo_distance_m": g["distance_m"], "inside_geofence": g["inside"], "geo_usable": g["usable"]}
 
 
-def qr_scan(db: DbSession, user: User, body: QrScanIn, ip: str | None, ua: str | None) -> dict:
+def qr_scan(db: DbSession, user: User, body: QrScanIn, ip: str | None, ua: str | None, origin: str | None = None) -> dict:
     cfg = tenant_config(db, user.tenant_id)
     if not user.person_id:
         return {"ok": False, "status": "no_person", "message": MESSAGES["no_person"], **explain("no_person")}
@@ -211,6 +230,9 @@ def qr_scan(db: DbSession, user: User, body: QrScanIn, ip: str | None, ua: str |
             status = dc["status"]
             meta["device_bound_to"] = dc.get("bound_to")
     if status == "ok":
+        status, pk_meta = passkey_svc.check_for_checkin(db, user, person, cfg, body.passkey, origin)
+        meta.update(pk_meta)
+    if status == "ok":
         already = db.execute(select(AttendanceEvent.id).where(
             AttendanceEvent.person_id == person.id, AttendanceEvent.session_id == s.id,
             AttendanceEvent.accepted.is_(True))).first()
@@ -230,7 +252,8 @@ def qr_scan(db: DbSession, user: User, body: QrScanIn, ip: str | None, ua: str |
             "duplicate": outcome == "duplicate"}
 
 
-def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | None, ua: str | None) -> dict:
+def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | None, ua: str | None,
+                   origin: str | None = None) -> dict:
     cfg = tenant_config(db, user.tenant_id)
     if not user.person_id:
         return {"ok": False, "status": "no_person", "message": MESSAGES["no_person"], **explain("no_person")}
@@ -262,6 +285,9 @@ def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | N
         dc = device_check(db, person, body.device_fp, cfg)
         meta["binding"] = dc
         status = dc["status"]
+    if status == "ok":
+        status, pk_meta = passkey_svc.check_for_checkin(db, user, person, cfg, body.passkey, origin)
+        meta.update(pk_meta)
     if status == "ok" and db.execute(select(AttendanceEvent.id).where(
             AttendanceEvent.person_id == person.id, AttendanceEvent.session_id == s.id,
             AttendanceEvent.accepted.is_(True))).first():
@@ -269,8 +295,12 @@ def portal_checkin(db: DbSession, user: User, body: PortalCheckinIn, ip: str | N
     accepted = status == "ok"
     ev = EventIn(person_id=person.id, session_id=s.id, ts=now(), source="portal", source_metadata=meta,
                  device_fp=body.device_fp, accepted=accepted, reject_reason=None if accepted else status,
-                 idempotency_key=f"portal:{s.id}:{person.id}:{body.device_fp}:{int(now().timestamp() // 30)}")
-    e, _ = ingest_event(db, user.tenant_id, ev)
+                 # the outcome is part of the key: a refused try followed by a successful retry within the same
+                 # 30 s must store both, not treat the success as a duplicate of the refusal
+                 idempotency_key=f"portal:{s.id}:{person.id}:{body.device_fp}:{int(now().timestamp() // 30)}:{status}")
+    e, outcome = ingest_event(db, user.tenant_id, ev)
+    if outcome == "duplicate" and accepted and e is not None and not e.accepted:
+        accepted, status = False, "error"
     return {"ok": accepted, "status": status, "message": MESSAGES.get(status, status),
             "event_id": e.id if e else None, **explain(status, s, cfg, extra=extra)}
 
