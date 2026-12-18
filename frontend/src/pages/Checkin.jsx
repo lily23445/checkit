@@ -1,0 +1,119 @@
+import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
+import { CheckCircle2, MapPin, ScanLine, WifiOff, XCircle } from 'lucide-react'
+import { api, deviceKey } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { fmtTime } from '../lib/format'
+import { Button, Card, PageHeader } from '../components/ui'
+
+const QKEY = 'checkit.offlineQueue'
+
+function getGeo(timeout = 4000) {
+  return new Promise(resolve => {
+    if (!navigator.geolocation || !window.isSecureContext) return resolve(null)
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      () => resolve(null), { enableHighAccuracy: true, timeout, maximumAge: 30000 })
+  })
+}
+
+export default function Checkin() {
+  const s = useAuth()
+  const [params, setParams] = useSearchParams()
+  const [result, setResult] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  const done = useRef(new Set())
+  const live = useQuery({ queryKey: ['live'], queryFn: () => api('/api/capture/live-sessions'), refetchInterval: 15000 })
+
+  const submit = async (code) => {
+    if (done.current.has(code)) return
+    done.current.add(code)
+    setBusy(true); setResult(null)
+    const geo = await getGeo()
+    try {
+      const r = await api('/api/capture/qr/scan', { method: 'POST', body: { code, device_fp: deviceKey(), geo } })
+      setResult(r)
+    } catch (e) {
+      if (!navigator.onLine || e instanceof TypeError) {
+        const q = JSON.parse(localStorage.getItem(QKEY) || '[]')
+        q.push({ code, at: new Date().toISOString() }); localStorage.setItem(QKEY, JSON.stringify(q))
+        setResult({ ok: false, status: 'offline', message: 'No connection. Your scan is saved on this phone and will be sent automatically.' })
+      } else setResult({ ok: false, status: 'error', message: e.message })
+    } finally { setBusy(false); params.delete('c'); setParams(params, { replace: true }) }
+  }
+
+  useEffect(() => { const c = params.get('c'); if (c) submit(c) }, []) // eslint-disable-line
+  useEffect(() => {
+    const flush = async () => {
+      const q = JSON.parse(localStorage.getItem(QKEY) || '[]')
+      if (!q.length) return
+      localStorage.setItem(QKEY, '[]')
+      for (const it of q) {
+        try { await api('/api/capture/qr/scan', { method: 'POST', body: { code: it.code, device_fp: deviceKey(), offline_captured_at: it.at } }) } catch { /* expired, recorded */ }
+      }
+    }
+    window.addEventListener('online', flush); flush()
+    return () => window.removeEventListener('online', flush)
+  }, [])
+
+  const portal = async (sid) => {
+    setBusy(true)
+    const geo = await getGeo()
+    try { setResult(await api('/api/capture/portal/checkin', { method: 'POST', body: { session_id: sid, device_fp: deviceKey(), geo } })) }
+    catch (e) { setResult({ ok: false, message: e.message }) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="mx-auto max-w-md">
+      <PageHeader title={`Hi, ${s.user.name.split(' ')[0]}`} sub="Scan the code on the classroom screen with your phone camera." />
+      {busy && <Card><div className="py-6 text-center text-slate-500">Checking in…</div></Card>}
+      {result && (
+        <div className={'mb-4 rounded-2xl p-6 text-center ' + (result.ok ? 'bg-emerald-50 text-emerald-800' : result.status === 'offline' ? 'bg-sky-50 text-sky-800' : 'bg-rose-50 text-rose-800')}>
+          {result.ok ? <CheckCircle2 className="mx-auto h-14 w-14" /> : result.status === 'offline' ? <WifiOff className="mx-auto h-14 w-14" /> : <XCircle className="mx-auto h-14 w-14" />}
+          <div className="mt-2 text-lg font-semibold">{result.message}</div>
+          {result.session?.title && <div className="text-sm">{result.session.title}</div>}
+          {result.marked_at && result.ok && <div className="text-sm">{fmtTime(result.marked_at)}</div>}
+        </div>
+      )}
+      <Card title="Scan inside the app">
+        {scanning ? <Scanner onCode={(t) => { setScanning(false); const m = t.match(/[?&]c=([^&]+)/); submit(m ? decodeURIComponent(m[1]) : t) }} onCancel={() => setScanning(false)} />
+          : <Button className="w-full" size="lg" onClick={() => setScanning(true)}><ScanLine className="h-5 w-5" />Open scanner</Button>}
+        {!window.isSecureContext && <p className="mt-2 text-xs text-slate-500">In-app camera and location need HTTPS. Your phone's camera app works everywhere.</p>}
+      </Card>
+      {live.data?.length > 0 && (
+        <Card title="Web check-in (portal)" className="mt-4">
+          <p className="mb-2 text-xs text-slate-500"><MapPin className="inline h-3 w-3" /> Uses your location; only for sessions that allow it or when asked by your teacher.</p>
+          <ul className="space-y-2">{live.data.map(x => (
+            <li key={x.id} className="flex items-center justify-between text-sm"><span>{x.title} <span className="text-slate-400">{x.start}–{x.end}</span></span>
+              <Button size="sm" variant="secondary" onClick={() => portal(x.id)}>Check in</Button></li>))}</ul>
+        </Card>
+      )}
+      <p className="mt-4 text-center text-[11px] text-slate-400">This phone's ID: …{deviceKey().slice(-6)} · one registered phone per person</p>
+    </div>
+  )
+}
+
+function Scanner({ onCode, onCancel }) {
+  const ref = useRef(null)
+  const [err, setErr] = useState(null)
+  useEffect(() => {
+    let sc
+    let stopped = false
+    import('html5-qrcode').then(({ Html5Qrcode }) => {
+      if (stopped) return
+      sc = new Html5Qrcode('qr-reader')
+      sc.start({ facingMode: 'environment' }, { fps: 10, qrbox: 240 }, (t) => { sc.stop().catch(() => {}); onCode(t) }, () => {})
+        .catch(e => setErr(String(e)))
+    })
+    return () => { stopped = true; sc?.stop().catch(() => {}) }
+  }, []) // eslint-disable-line
+  return (
+    <div>
+      <div id="qr-reader" ref={ref} className="overflow-hidden rounded-lg" />
+      {err && <p className="mt-2 text-xs text-rose-600">{err}</p>}
+      <Button variant="ghost" className="mt-2 w-full" onClick={onCancel}>Cancel</Button>
+    </div>
+  )
+}

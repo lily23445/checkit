@@ -1,0 +1,10 @@
+.env
+node_modules/
+__pycache__/
+*.pyc
+frontend/dist/
+ml/artifacts/*.pkl
+.venv/
+checkit.db*
+*.db-journal
+.claude/

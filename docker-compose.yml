@@ -1,0 +1,73 @@
+name: checkit
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://checkit:checkit@db:5432/checkit
+    REDIS_URL: redis://redis:6379/0
+  volumes:
+    - ./backend:/code/backend
+    - ./seed:/code/seed
+    - ./ml:/code/ml
+    - ./tools:/code/tools
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: checkit
+      POSTGRES_PASSWORD: checkit
+      POSTGRES_DB: checkit
+    ports: ["5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U checkit"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6380:6379"]
+
+  api:
+    <<: *backend
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir backend
+    ports: ["8000:8000"]
+
+  worker:
+    <<: *backend
+    command: celery -A backend.workers.celery_app worker --loglevel=info --concurrency=2
+    depends_on:
+      api:
+        condition: service_started
+
+  beat:
+    <<: *backend
+    command: celery -A backend.workers.celery_app beat --loglevel=info
+    depends_on:
+      api:
+        condition: service_started
+
+  web:
+    image: node:22-alpine
+    working_dir: /web
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    environment:
+      API_TARGET: http://api:8000
+    volumes:
+      - ./frontend:/web
+      - webmodules:/web/node_modules
+    ports: ["5173:5173"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  webmodules:

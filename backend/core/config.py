@@ -1,0 +1,60 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = "sqlite:///./checkit.db"
+    redis_url: str = "redis://localhost:6380/0"
+    secret_key: str = "change-me-demo-secret-key-at-least-32-chars"
+    processing_mode: str = "inline"  # inline | celery
+    demo_mode: bool = True
+    demo_password: str = "demo1234"
+    webhook_key_rfid: str = "rfid-test-key"
+    webhook_key_biometric: str = "biometric-test-key"
+    webhook_key_face: str = "face-test-key"
+    tenant_timezone: str = "Asia/Kolkata"
+    access_token_minutes: int = 60 * 12
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+# Default tenant configuration. Every value is editable from /setup.
+DEFAULT_TENANT_CONFIG: dict = {
+    "campus": {"lat": 19.0436, "lng": 72.8634, "radius_m": 600},
+    "campus_cidrs": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8"],
+    "public_base_url": "",
+    "grace_minutes": 10,
+    "early_minutes": 15,
+    "qr_rotation_s": 20,
+    "clock_tolerance_s": 90,
+    "free_rebinds_per_30d": 1,
+    "walking_speed_m_per_min": 80,
+    "rules": {
+        # id: {enabled, params}
+        "P1": {"enabled": True},
+        "P2": {"enabled": True, "burst_window_s": 120, "burst_persons": 3},
+        "P3": {"enabled": True},
+        "P4": {"enabled": True, "min_confidence": 0.80},
+        "P5": {"enabled": True},
+        "Q1": {"enabled": True, "min_expired_attempts": 2},
+        "Q2": {"enabled": True, "late_code_age_s": 25},
+        "DB1": {"enabled": True},
+        "I1": {"enabled": True, "late_hours": 24},
+        "C1": {"enabled": True},
+        "C2": {"enabled": True, "window_min": 10},
+        "C3": {"enabled": True, "overlap_min": 5},
+        "C4": {"enabled": True, "extra_m": 300, "max_accuracy_m": 500},
+        "C5": {"enabled": True, "min_sessions": 3},
+        "C6": {"enabled": True},
+        "T1": {"enabled": True, "min_persons": 5, "min_share": 0.15},
+        "O1": {"enabled": True, "hours": 14},
+        "ML1": {"enabled": True},
+        "B1": {"enabled": True, "min_support": 4, "min_lift": 3.0},
+    },
+}

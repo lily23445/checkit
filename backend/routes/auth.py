@@ -1,0 +1,68 @@
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session as DbSession
+
+from backend.core.config import get_settings
+from backend.core.db import get_db
+from backend.core.security import create_token, current_user, verify_password
+from backend.core.tenancy import get_tenant
+from backend.models import Person, User
+from backend.routes.common import person_out, user_out
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class DemoLoginIn(BaseModel):
+    user_id: str
+
+
+def _session_payload(db, u: User) -> dict:
+    t = get_tenant(db, u.tenant_id)
+    p = db.get(Person, u.person_id) if u.person_id else None
+    return {"token": create_token(u), "user": user_out(u), "person": person_out(p) if p else None,
+            "tenant": {"id": t.id, "name": t.name, "mode": t.mode, "timezone": t.timezone}}
+
+
+@router.post("/login")
+def login(body: LoginIn, db: DbSession = Depends(get_db)):
+    u = db.execute(select(User).where(User.email == body.email.strip().lower())).scalar()
+    if not u or not verify_password(body.password, u.password_hash):
+        raise HTTPException(401, "Wrong email or password")
+    return _session_payload(db, u)
+
+
+@router.get("/demo-users")
+def demo_users(q: str = "", db: DbSession = Depends(get_db)):
+    """Role switcher for demos. Disabled when DEMO_MODE=false."""
+    if not get_settings().demo_mode:
+        raise HTTPException(404)
+    staff = db.execute(select(User).where(User.role != "subject").order_by(User.role, User.name)).scalars().all()
+    sq = select(User).where(User.role == "subject")
+    if q:
+        sq = sq.join(Person, Person.id == User.person_id).where(
+            or_(Person.name.ilike(f"%{q}%"), Person.external_id.ilike(f"%{q}%")))
+    subjects = db.execute(sq.order_by(User.name).limit(25)).scalars().all()
+    return {"staff": [user_out(u) for u in staff], "subjects": [user_out(u) for u in subjects]}
+
+
+@router.post("/demo-login")
+def demo_login(body: DemoLoginIn, db: DbSession = Depends(get_db)):
+    if not get_settings().demo_mode:
+        raise HTTPException(404)
+    u = db.get(User, body.user_id)
+    if not u:
+        raise HTTPException(404, "Unknown user")
+    return _session_payload(db, u)
+
+
+@router.get("/me")
+def me(user: User = Depends(current_user), db: DbSession = Depends(get_db)):
+    p = _session_payload(db, user)
+    p.pop("token")
+    return p
