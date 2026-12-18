@@ -23,10 +23,6 @@ export default function Setup() {
     try { await api('/api/setup/source-config', { method: 'POST', body: { config, ...extra } }); qc.invalidateQueries(); setMsg('Saved.') } catch (e) { setErr(e) }
   }
   const run = async (path, body) => { try { const r = await api(path, { method: 'POST', ...(body ? { body } : {}) }); setMsg(JSON.stringify(r)); qc.invalidateQueries() } catch (e) { setErr(e) } }
-  const upload = async (path, file) => {
-    const f = new FormData(); f.append('file', file)
-    try { const r = await api(path, { method: 'POST', form: f }); setMsg(`Imported: ${JSON.stringify(r).slice(0, 300)}`); qc.invalidateQueries() } catch (e) { setErr(e) }
-  }
   const useMyLocation = () => navigator.geolocation?.getCurrentPosition(
     p => run('/api/setup/campus-location', { lat: p.coords.latitude, lng: p.coords.longitude, radius_m: c.campus.radius_m }),
     e => setErr(new Error('Location unavailable: ' + e.message + ' (needs HTTPS)')))
@@ -48,13 +44,7 @@ export default function Setup() {
             <p className="text-xs text-zinc-500">Set this to your HTTPS tunnel or LAN address (e.g. http://192.168.1.20:5173) so phones can open the check-in link.</p>
           </div>
         </Card>
-        <Card title="Uploads (CSV)">
-          <div className="space-y-3 text-sm">
-            <UploadRow label="Roster" hint="person_id,name,department,role,group_id,residence,card_id,email" onFile={f => upload('/api/setup/roster', f)} />
-            <UploadRow label="Timetable" hint="session_id,kind,course_code,room,start,end,capturer_id,enrolled_person_ids" onFile={f => upload('/api/setup/timetable', f)} />
-            <UploadRow label="Attendance (ERP/CSV)" hint="roll_no,session_id,status,timestamp — re-imports are idempotent; late changes are flagged" onFile={f => upload('/api/setup/events-csv', f)} />
-          </div>
-        </Card>
+        <Uploads onDone={m => { setErr(null); setMsg(m); qc.invalidateQueries() }} onError={setErr} />
         <Card title="Network & location checks">
           <div className="space-y-2 text-sm">
             <div>Campus networks: {c.campus_cidrs.map(x => <Badge key={x} className="mr-1">{x}</Badge>)}</div>
@@ -140,14 +130,128 @@ export default function Setup() {
   )
 }
 
-function UploadRow({ label, hint, onFile }) {
+const TEMPLATES = {
+  roster: ['person_id,name,role,residence,card_id,email', '2024CSA041,Riya Sharma,student,day,,riya@college.edu', 'T-CS-07,Prof. Mehta,teacher,day,,mehta@college.edu'],
+  timetable: ['session_id,kind,course_code,course_name,room,start,end,capturer_id,enrolled_person_ids', ',class,CS301,Operating Systems,A-101,2027-01-05T09:00,2027-01-05T10:00,T-CS-07,'],
+}
+const downloadTemplate = (kind) => {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([TEMPLATES[kind].join('\n') + '\n'], { type: 'text/csv' }))
+  a.download = `checkit-${kind}-template.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+const NEW = '__new__'
+// Mirrors the backend: a division is saved with its department in front (CS + SE-A -> CS-SE-A).
+const fullDiv = (dept, div) => {
+  const d = (dept || '').trim().toUpperCase(), v = (div || '').trim().toUpperCase().replace(/\s+/g, '-')
+  return !v ? '' : d && !v.startsWith(d + '-') ? `${d}-${v}` : v
+}
+
+/** Uploads are saved into one department and, for students and classes, one division. */
+function Uploads({ onDone, onError }) {
+  const st = useQuery({ queryKey: ['structure'], queryFn: () => api('/api/setup/structure') })
+  const [dept, setDept] = useState('')
+  const [newDept, setNewDept] = useState('')
+  const [div, setDiv] = useState('')
+  const [newDiv, setNewDiv] = useState('')
+  const [busy, setBusy] = useState(null)
+  const [result, setResult] = useState(null)
+  const depts = (st.data?.departments || []).filter(d => d.department)
+  const deptVal = dept === NEW ? newDept.trim().toUpperCase() : dept
+  const divs = depts.find(d => d.department === deptVal)?.divisions.filter(d => d.division) || []
+  const divVal = div === NEW ? fullDiv(deptVal, newDiv) : div
+  const pick = (d, v) => { setDept(d || ''); setDiv(v || ''); setNewDept(''); setNewDiv('') }
+
+  const upload = async (kind, file) => {
+    if (!deptVal) { onError(new Error('Pick the department first, so the upload is saved in the right place.')); return }
+    if (kind === 'timetable' && !divVal) { onError(new Error('Pick the division this timetable is for. Its students are enrolled in every subject automatically.')); return }
+    const f = new FormData(); f.append('file', file); f.append('department', deptVal); f.append('division', divVal)
+    setBusy(kind); setResult(null)
+    try {
+      const r = await api(`/api/setup/${kind}`, { method: 'POST', form: f })
+      const where = [r.department, r.division].filter(Boolean).join(' · ')
+      setResult({ kind, ...r, where })
+      onDone(kind === 'roster' ? `Saved ${r.ok} people into ${where}.` : `Saved ${r.ok} classes into ${where}${r.enrolled ? `, ${r.enrolled} new enrolments` : ''}.`)
+    } catch (e) { onError(e) } finally { setBusy(null) }
+  }
+
+  const importAttendance = async (file) => {
+    const fd = new FormData(); fd.append('file', file)
+    try { const r = await api('/api/setup/events-csv', { method: 'POST', form: fd }); onDone(`Attendance imported: ${r.created} new, ${r.duplicates} duplicates, ${r.errors} errors.`) } catch (e) { onError(e) }
+  }
+
+  return (
+    <Card title="Uploads by department and division" className="lg:col-span-2">
+      <div className="grid gap-5 text-sm xl:grid-cols-2">
+        <div className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="space-y-1"><span className="text-xs font-medium text-zinc-600">Department</span>
+              <Select className="w-full" value={dept} onChange={v => { setDept(v); setDiv('') }} options={[{ value: '', label: 'Choose…' }, ...depts.map(d => ({ value: d.department, label: d.department })), { value: NEW, label: '+ New department' }]} />
+              {dept === NEW && <Input className="w-full" autoFocus placeholder="e.g. MECH" value={newDept} onChange={e => setNewDept(e.target.value)} />}
+            </label>
+            <label className="space-y-1"><span className="text-xs font-medium text-zinc-600">Division</span>
+              <Select className="w-full" value={div} onChange={setDiv} options={[{ value: '', label: 'Whole department (teachers, staff)' }, ...divs.map(d => ({ value: d.division, label: d.division })), ...(deptVal ? [{ value: NEW, label: '+ New division' }] : [])]} />
+              {div === NEW && <Input className="w-full" autoFocus placeholder="e.g. SE-A (year-division)" value={newDiv} onChange={e => setNewDiv(e.target.value)} />}
+            </label>
+          </div>
+          <div className="rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600">
+            Saving into <span className="font-semibold text-zinc-900">{deptVal || '—'}</span>{divVal && <> · <span className="font-semibold text-zinc-900">{divVal}</span></>}.
+            {' '}Rows that name their own department or group_id keep it.
+          </div>
+          <UploadRow label="Roster" busy={busy === 'roster'} onTemplate={() => downloadTemplate('roster')}
+            hint={divVal ? `Students of ${divVal} (teachers in the sheet go to ${deptVal})` : 'Teachers and staff of the department'} onFile={f => upload('roster', f)} />
+          <UploadRow label="Timetable" busy={busy === 'timetable'} onTemplate={() => downloadTemplate('timetable')}
+            hint={divVal ? `Classes of ${divVal}; all its students are enrolled in each subject` : 'Pick a division first'} onFile={f => upload('timetable', f)} />
+          <UploadRow label="Attendance (ERP/CSV)" hint="roll_no,session_id,status,timestamp: whole institution; re-imports are idempotent" onFile={importAttendance} />
+          {result?.errors?.length > 0 && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+              <div className="font-medium">{result.errors.length} row{result.errors.length === 1 ? '' : 's'} not saved</div>
+              <ul className="mt-1 max-h-32 overflow-y-auto">{result.errors.map((e, i) => <li key={i}>Row {e.row}: {e.error}</li>)}</ul>
+            </div>
+          )}
+        </div>
+        <div className="min-w-0">
+          <div className="mb-1.5 text-xs font-medium text-zinc-600">What's uploaded (click a row to upload into it)</div>
+          {st.isLoading ? <Spinner /> : (
+            <div className="max-h-80 overflow-auto rounded-lg ring-1 ring-zinc-200">
+              <table className="w-full text-xs">
+                <thead className="sticky top-0 bg-zinc-50 text-left text-zinc-500"><tr><th className="px-3 py-2 font-medium">Division</th><th className="px-2 py-2 text-right font-medium">Students</th><th className="px-2 py-2 text-right font-medium">Subjects</th><th className="px-3 py-2 text-right font-medium">Classes ahead</th></tr></thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {(st.data?.departments || []).map(d => [
+                    <tr key={`d-${d.department}`} className="cursor-pointer bg-white hover:bg-zinc-50" onClick={() => pick(d.department, '')}>
+                      <td className="px-3 py-2 font-semibold text-zinc-900" colSpan={4}>{d.department || 'No department'}{d.teachers ? <span className="ml-2 font-normal text-zinc-500">{d.teachers} teachers/staff</span> : null}</td>
+                    </tr>,
+                    ...d.divisions.map(v => (
+                      <tr key={`${d.department}-${v.division}`} onClick={() => d.department && pick(d.department, v.division)}
+                        className={'cursor-pointer hover:bg-brand-50 ' + (deptVal === d.department && divVal === v.division && v.division ? 'bg-brand-50' : '')}>
+                        <td className="px-3 py-1.5 pl-6 text-zinc-700">{v.division || 'No division'}</td>
+                        <td className="px-2 py-1.5 text-right tabular-nums">{v.students}</td>
+                        <td className="px-2 py-1.5 text-right tabular-nums">{v.subjects}</td>
+                        <td className={'px-3 py-1.5 text-right tabular-nums ' + (v.students && !v.upcoming_classes ? 'text-amber-700' : '')}>{v.upcoming_classes || (v.students ? 'none yet' : 0)}</td>
+                      </tr>)),
+                  ])}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+function UploadRow({ label, hint, onFile, onTemplate, busy }) {
   return (
     <div>
-      <label className="flex cursor-pointer items-center justify-between rounded-lg border border-dashed border-zinc-300 px-3 py-2 hover:bg-zinc-50">
-        <span className="font-medium">{label}</span><span className="text-xs text-zinc-500">choose CSV</span>
-        <input type="file" accept=".csv,text/csv" className="hidden" onChange={e => e.target.files[0] && onFile(e.target.files[0])} />
+      <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-zinc-300 px-3 py-2 hover:bg-zinc-50">
+        <span className="font-medium">{label}</span>
+        <span className="text-xs text-zinc-500">{busy ? 'Saving…' : 'choose CSV or Excel'}</span>
+        <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" disabled={busy}
+          onChange={e => { const f = e.target.files[0]; e.target.value = ''; f && onFile(f) }} />
       </label>
-      <div className="mt-0.5 font-mono text-[10px] break-all text-zinc-400">{hint}</div>
+      <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+        <span>{hint}</span>
+        {onTemplate && <button type="button" onClick={onTemplate} className="shrink-0 text-brand-600 hover:underline">Template</button>}
+      </div>
     </div>
   )
 }
