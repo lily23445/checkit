@@ -75,8 +75,8 @@ export default function Flags() {
 
       {tab === 'suppressed' ? <Suppressed /> : (
         <div className="grid gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
-          {/* list */}
-          <div className="min-w-0">
+          {/* list — on phones it gives way to the detail once a case is picked */}
+          <div className={cx('min-w-0', sel && 'hidden xl:block')}>
             <div className="mb-3 space-y-2">
               {status === 'open' && <Segmented value={severity} onChange={setSeverity} options={sevOpts} className="w-full [&>button]:flex-1" />}
               <div className="flex gap-2">
@@ -136,8 +136,8 @@ export default function Flags() {
             {items.length > 0 && <p className="mt-2 hidden text-center text-xs text-zinc-400 xl:block">Press <kbd className="rounded border border-zinc-200 bg-white px-1">J</kbd> / <kbd className="rounded border border-zinc-200 bg-white px-1">K</kbd> to move between cases</p>}
           </div>
 
-          {/* detail */}
-          <div className="min-w-0">{sel ? <CaseDetail id={sel} mlScore={items[idx]?.ml_score} onChange={refresh} onNext={() => idx < items.length - 1 && setSel(items[idx + 1].id)} /> : <Card><Empty icon={Inbox}>Select a case to see its evidence.</Empty></Card>}</div>
+          {/* detail — full width on phones, side panel on large screens */}
+          <div className={cx('min-w-0', !sel && 'hidden xl:block')}>{sel ? <CaseDetail id={sel} mlScore={items[idx]?.ml_score} onChange={refresh} onBack={() => setSel(null)} onNext={() => idx < items.length - 1 && setSel(items[idx + 1].id)} /> : <Card><Empty icon={Inbox}>Select a case to see its evidence.</Empty></Card>}</div>
         </div>
       )}
     </div>
@@ -240,7 +240,7 @@ function Signal({ f, sessions, onAction, conflict }) {
   )
 }
 
-function CaseDetail({ id, mlScore, onChange, onNext }) {
+function CaseDetail({ id, mlScore, onChange, onNext, onBack }) {
   const qc = useQueryClient()
   const mode = useMode()
   const [dismissing, setDismissing] = useState(false)
@@ -259,6 +259,7 @@ function CaseDetail({ id, mlScore, onChange, onNext }) {
     <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] xl:sticky xl:top-8">
       {/* header */}
       <div className="border-b border-zinc-100 px-6 pt-5 pb-4">
+        {onBack && <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-zinc-600 hover:text-zinc-900 xl:hidden"><ChevronDown className="h-4 w-4 rotate-90" />Back to list</button>}
         <div className="flex flex-wrap items-center gap-2">
           <SevBadge s={c.severity} />
           {c.status !== 'open' && <StatusBadge s={c.status} />}
