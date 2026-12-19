@@ -371,7 +371,11 @@ function ModelWhy({ items, score }) {
 }
 
 const SUP_LABEL = { hostel_gate_unwired: 'Hostel gate not connected', capturer_device: 'Teacher took roll call on their own device', gate_degraded: 'Gate was down', exception_od: 'Approved on-duty', exception_medical: 'Approved medical leave', late_arrival: 'Just arrived late' }
+// Organization-mode overrides (education labels above stay untouched).
+const SUP_LABEL_ORG = { hostel_gate_unwired: 'Entry point not wired', capturer_device: 'Shift lead recorded on their own device', gate_degraded: 'Entry point was down' }
 function Suppressed() {
+  const mode = useMode()
+  const supLabel = k => (mode === 'organization' && SUP_LABEL_ORG[k]) || SUP_LABEL[k] || k.replaceAll('_', ' ')
   const d = useQuery({ queryKey: ['suppressions'], queryFn: () => api('/api/suppressions?limit=150') })
   if (d.isLoading) return <Spinner />
   return (
@@ -382,7 +386,7 @@ function Suppressed() {
           {Object.entries(d.data.by_reason).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
             <div key={k} className="rounded-2xl border border-zinc-200 bg-white p-4">
               <div className="text-2xl font-semibold tabular-nums">{v.toLocaleString()}</div>
-              <div className="mt-1 text-sm text-zinc-600">{SUP_LABEL[k] || k.replaceAll('_', ' ')}</div>
+              <div className="mt-1 text-sm text-zinc-600">{supLabel(k)}</div>
             </div>
           ))}
         </div>
