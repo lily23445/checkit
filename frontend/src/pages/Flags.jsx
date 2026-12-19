@@ -48,7 +48,11 @@ export default function Flags() {
       setSel(caseId)
     }
   }, [caseId])
-  useEffect(() => { if (!caseId && (!sel || idx === -1) && items.length) setSel(items[0].id) }, [items, sel, idx, caseId])
+  // Auto-open the first case only on large screens (side-by-side); on phones keep the list so "Back" works.
+  useEffect(() => {
+    const desktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches
+    if (desktop && !caseId && (!sel || idx === -1) && items.length) setSel(items[0].id)
+  }, [items, sel, idx, caseId])
   useEffect(() => {
     const h = (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
