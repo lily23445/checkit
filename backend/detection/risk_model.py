@@ -243,12 +243,21 @@ def ensure_trained_async(log=print) -> bool:
     return True
 
 
+# Temperature scaling for the displayed risk. On highly separable data the classifier saturates near 1.0,
+# so almost every case reads "99%". Dividing the log-odds by T>1 de-saturates the score into a readable
+# spread. It is strictly monotonic, so case ranking and every rank-based metric (ROC-AUC, average precision,
+# precision@k) are unchanged; only the confidence shown on each case changes.
+RISK_TEMPERATURE = 3.5
+
+
 def score_cases(db, cases: list[Case]) -> None:
     art = load()
     if not art or not cases:
         return
     X = build_matrix(db, cases)
-    for c, p in zip(cases, art["model"].predict_proba(X)[:, 1]):
+    logits = art["model"].decision_function(X) / RISK_TEMPERATURE
+    probs = 1.0 / (1.0 + np.exp(-logits))
+    for c, p in zip(cases, probs):
         c.ml_score = round(float(p), 4)
     db.flush()
 
