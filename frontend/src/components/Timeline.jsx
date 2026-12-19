@@ -54,15 +54,9 @@ export default function Timeline({ events = [], entries = [], sessions = {}, hei
         aria-label={`Open ${kind} record at ${fmtTime(it.ts)}`}>
         <title>{`${labelOf(it)} · ${fmtTime(it.ts)}`}</title>
         <line x1={it.px} x2={it.px} y1={axis} y2={y} stroke={color} strokeOpacity={labelled ? 0.6 : 0.25} strokeDasharray={it.up ? '' : '3 2'} />
-<<<<<<< HEAD
         <circle cx={it.px} cy={y} r={labelled ? 3.5 : 3} fill={color} stroke="var(--chart-surface)" strokeWidth={1} />
         {labelled && <text x={it.px + 6} y={y + 3} fontSize="10" fill={color}>{labelOf(it)} <tspan fill="var(--chart-muted)">{fmtTime(it.ts)}</tspan></text>}
-      </g>
-=======
-        <circle cx={it.px} cy={y} r={labelled ? 3.5 : 3} fill={color} stroke="#fff" strokeWidth={1} />
-        {labelled && <text x={it.px + 6} y={y + 3} fontSize="10" fill={color}>{labelOf(it)} <tspan fill="#a1a1aa">{fmtTime(it.ts)}</tspan></text>}
       </Link>
->>>>>>> origin/main
     )
   }
 
