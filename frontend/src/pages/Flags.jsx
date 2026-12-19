@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowUpRight, Check, ChevronDown, FileArchive, Inbox, RotateCcw, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { api, download } from '../lib/api'
 import { DISMISS, RULES, fmtDate, fmtDateTime, ruleName } from '../lib/format'
@@ -9,15 +9,27 @@ import { L } from '../lib/format'
 import Timeline from '../components/Timeline'
 import { Avatar, Badge, Button, Card, ConfBar, Empty, ErrorBox, Input, PageHeader, RiskChip, Segmented, Select, SevBadge, SevDot, Spinner, StatusBadge, cx } from '../components/ui'
 
+// Pattern cases have no single day; show the period from the pattern key (e.g. "B1:2026-11:…" → "Nov 2026").
+function casePeriod(c) {
+  if (c.day) return fmtDate(c.day)
+  const m = (c.pattern_key || '').match(/:(\d{4})-(\d{2})(?:-(\d{2}))?:/)
+  if (m) {
+    const d = new Date(+m[1], +m[2] - 1, m[3] ? +m[3] : 1)
+    return d.toLocaleDateString(undefined, m[3] ? { day: 'numeric', month: 'short', year: 'numeric' } : { month: 'short', year: 'numeric' })
+  }
+  return 'Pattern'
+}
+
 export default function Flags() {
   const [sp] = useSearchParams()
+  const caseId = sp.get('case')
   const mode = useMode()
   const [tab, setTab] = useState('queue')
-  const [status, setStatus] = useState('open')
+  const [status, setStatus] = useState(caseId ? 'all' : 'open')
   const [severity, setSeverity] = useState('')
   const [rule, setRule] = useState(sp.get('rule') || '')
   const [q, setQ] = useState('')
-  const [sel, setSel] = useState(null)
+  const [sel, setSel] = useState(caseId)
   const [checked, setChecked] = useState(new Set())
   const qc = useQueryClient()
   const params = new URLSearchParams({ status, limit: '100' })
@@ -29,7 +41,14 @@ export default function Flags() {
   const items = list.data?.items || []
   const idx = items.findIndex(c => c.id === sel)
 
-  useEffect(() => { if ((!sel || idx === -1) && items.length) setSel(items[0].id) }, [items, sel, idx])
+  useEffect(() => {
+    if (caseId) {
+      setTab('queue')
+      setStatus('all')
+      setSel(caseId)
+    }
+  }, [caseId])
+  useEffect(() => { if (!caseId && (!sel || idx === -1) && items.length) setSel(items[0].id) }, [items, sel, idx, caseId])
   useEffect(() => {
     const h = (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
@@ -97,7 +116,7 @@ export default function Flags() {
                         <div className="flex items-center gap-2">
                           <SevDot s={c.severity} />
                           <span className="truncate text-sm font-semibold text-zinc-900">{person}{extra > 0 && <span className="font-normal text-zinc-500"> +{extra}</span>}</span>
-                          <span className="ml-auto shrink-0 text-xs text-zinc-400">{c.day ? fmtDate(c.day) : 'Pattern'}</span>
+                          <span className="ml-auto shrink-0 text-xs text-zinc-400">{casePeriod(c)}</span>
                         </div>
                         <div className="mt-0.5 truncate text-[13px] font-medium text-zinc-700">{ruleName(c.rules[0])}{c.rules.length > 1 && <span className="font-normal text-zinc-400"> · +{c.rules.length - 1} more signal{c.rules.length > 2 ? 's' : ''}</span>}</div>
                         <div className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-zinc-500">{c.headline}</div>
@@ -148,6 +167,7 @@ function Numbers({ obj }) {
 }
 
 function Signal({ f, sessions, onAction, conflict }) {
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const ev = f.evidence || {}
@@ -191,7 +211,20 @@ function Signal({ f, sessions, onAction, conflict }) {
           <div className="mt-2 overflow-x-auto rounded-lg border border-zinc-100">
             <table className="w-full">
               <thead className="bg-zinc-50 text-left text-zinc-500"><tr>{['Time', 'Person', 'Source', 'Device', 'Network', 'Result'].map(h => <th key={h} className="px-2.5 py-1.5 font-medium">{h}</th>)}</tr></thead>
-              <tbody className="divide-y divide-zinc-100">{ev.events.map(e => <tr key={e.id} className="[&>td]:px-2.5 [&>td]:py-1.5"><td>{fmtDateTime(e.ts)}</td><td>{e.person}</td><td>{e.source}</td><td className="font-mono">{e.device ? '…' + e.device.slice(-6) : '—'}</td><td>{e.ip || '—'}{e.on_campus_network === false && <span className="ml-1 text-amber-600">off-site</span>}</td><td>{e.accepted ? 'accepted' : <span className="text-rose-600">{e.reject_reason?.replaceAll('_', ' ')}</span>}</td></tr>)}</tbody>
+              <tbody className="divide-y divide-zinc-100">{ev.events.map(e => {
+                const to = `/records/event/${encodeURIComponent(e.id)}`
+                const open = () => navigate(to)
+                return (
+                  <tr key={e.id} role="link" tabIndex={0} aria-label={`Open attendance event at ${fmtDateTime(e.ts)}`}
+                    onClick={open} onKeyDown={x => { if (x.key === 'Enter' || x.key === ' ') { x.preventDefault(); open() } }}
+                    className="cursor-pointer hover:bg-zinc-50 [&>td]:px-2.5 [&>td]:py-1.5">
+                    <td><Link to={to} onClick={x => x.stopPropagation()} className="underline decoration-zinc-300 underline-offset-2">{fmtDateTime(e.ts)}</Link></td>
+                    <td>{e.person}</td><td>{e.source}</td><td className="font-mono">{e.device ? '…' + e.device.slice(-6) : '—'}</td>
+                    <td>{e.ip || '—'}{e.on_campus_network === false && <span className="ml-1 text-amber-600">off-site</span>}</td>
+                    <td>{e.accepted ? 'accepted' : <span className="text-rose-600">{e.reject_reason?.replaceAll('_', ' ')}</span>}</td>
+                  </tr>
+                )
+              })}</tbody>
             </table>
           </div>
         </details>
@@ -230,7 +263,7 @@ function CaseDetail({ id, mlScore, onChange, onNext }) {
           <SevBadge s={c.severity} />
           {c.status !== 'open' && <StatusBadge s={c.status} />}
           <RiskChip v={c.ml_score ?? mlScore} />
-          <span className="text-xs text-zinc-400">{c.day ? fmtDate(c.day) : 'Pattern across several weeks'} · {c.flag_count} signal{c.flag_count > 1 ? 's' : ''} · {Math.round(c.confidence * 100)}% combined confidence</span>
+          <span className="text-xs text-zinc-400">{c.day ? fmtDate(c.day) : `Pattern · ${casePeriod(c)}`} · {c.flag_count} signal{c.flag_count > 1 ? 's' : ''} · {Math.round(c.confidence * 100)}% combined confidence</span>
           <button type="button" onClick={() => download(`/api/cases/${id}/evidence-pack`, `evidence_${id}.zip`)}
             className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"><FileArchive className="h-3.5 w-3.5" />Evidence pack</button>
         </div>

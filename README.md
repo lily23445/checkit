@@ -25,6 +25,10 @@ cd frontend; npm install; npx vite --host
 
 Data lives in a shared Supabase (PostgreSQL) database; there is no local database. To load a fresh demo month into an **empty** database, run `$env:PYTHONPATH="."; .\.venv\Scripts\python -m seed.synthetic_data`. On a database that already has data it refuses unless you add `--yes`, because it erases everything for the whole team.
 
+## Demo data, step by step
+
+[`demo-pack/`](demo-pack/README.md) has a ready college and company: roster, a full week's timetable, an attendance export and gate scans with planted proxies, a one-command loader (`demo-pack\load_demo.py college`), and the list of flags each should raise.
+
 ## Phones in the room
 
 1. Put the laptop and phones on the same Wi-Fi, then open `http://<laptop-LAN-IP>:5173`. Or use an HTTPS tunnel (e.g. `cloudflared tunnel --url http://localhost:5173`); HTTPS enables in-app camera and GPS.

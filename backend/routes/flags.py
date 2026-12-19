@@ -26,6 +26,7 @@ DISMISS_REASONS = {"legit_exception": "Legitimate exception (leave / OD / permis
 
 
 def _visible(q, user: User):
+    q = q.where(Case.tenant_id == user.tenant_id)
     if user.role in ("admin", "oversight"):
         return q
     # reviewers: their department, never capturer-implicating cases (those go to oversight)
@@ -64,10 +65,12 @@ def list_cases(status: str = "open", severity: str | None = None, rule: str | No
     rows = db.execute(stmt.order_by(*order)
                       .limit(limit).offset(offset)).scalars().all()
     flags = {}
-    for f in db.execute(select(Flag).where(Flag.case_id.in_([c.id for c in rows] or ["-"]))).scalars():
+    for f in db.execute(select(Flag).where(Flag.tenant_id == user.tenant_id,
+                                          Flag.case_id.in_([c.id for c in rows] or ["-"]))).scalars():
         flags.setdefault(f.case_id, []).append(f)
     pids = {p for c in rows for p in c.person_ids}
-    persons = {p.id: p for p in db.execute(select(Person).where(Person.id.in_(pids or ["-"]))).scalars()}
+    persons = {p.id: p for p in db.execute(select(Person).where(
+        Person.tenant_id == user.tenant_id, Person.id.in_(pids or ["-"]))).scalars()}
     out = []
     for c in rows:
         d = case_out(c, persons)
@@ -95,16 +98,19 @@ def cases_summary(db: DbSession = Depends(get_db), user: User = Depends(require(
 @router.get("/cases/{case_id}")
 def get_case(case_id: str, db: DbSession = Depends(get_db), user: User = Depends(require(*REVIEWERS))):
     c = db.get(Case, case_id)
-    if not c:
+    if not c or c.tenant_id != user.tenant_id:
         raise HTTPException(404)
-    flags = list(db.execute(select(Flag).where(Flag.case_id == c.id).order_by(Flag.confidence.desc())).scalars())
-    persons = {p.id: p for p in db.execute(select(Person).where(Person.id.in_(c.person_ids or ["-"]))).scalars()}
+    flags = list(db.execute(select(Flag).where(
+        Flag.tenant_id == user.tenant_id, Flag.case_id == c.id).order_by(Flag.confidence.desc())).scalars())
+    persons = {p.id: p for p in db.execute(select(Person).where(
+        Person.tenant_id == user.tenant_id, Person.id.in_(c.person_ids or ["-"]))).scalars()}
     d = case_out(c, persons, flags)
     d["dismiss_reasons"] = DISMISS_REASONS
     d["conflict_of_interest"] = bool(user.person_id and user.person_id in c.person_ids)
     sids = {f.session_id for f in flags if f.session_id}
     d["sessions"] = {s.id: {"start_ts": s.start_ts.isoformat(), "end_ts": s.end_ts.isoformat(), "title": s.title}
-                     for s in db.execute(select(Session).where(Session.id.in_(sids or ["-"]))).scalars()}
+                     for s in db.execute(select(Session).where(
+                         Session.tenant_id == user.tenant_id, Session.id.in_(sids or ["-"]))).scalars()}
     try:
         from backend.detection import risk_model
         d["ml_explanation"] = risk_model.explain(db, c)

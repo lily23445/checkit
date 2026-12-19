@@ -51,6 +51,12 @@ def _overall(db, a, b, department):
 
 
 def build_month(db: DbSession, tenant_id: str, year: int, month: int, department: str | None = None) -> dict:
+    from backend.core.tenant_filter import tenant_scope
+    with tenant_scope(db, tenant_id):  # scheduled sends run with no signed-in user: never mix tenants
+        return _build_month(db, tenant_id, year, month, department)
+
+
+def _build_month(db: DbSession, tenant_id: str, year: int, month: int, department: str | None = None) -> dict:
     cfg = tenant_config(db, tenant_id)
     line = float(cfg.get("min_attendance_percent", 75))
     first, last = month_bounds(year, month)
@@ -169,12 +175,32 @@ def build_month(db: DbSession, tenant_id: str, year: int, month: int, department
                                "low": open_now.get("low", 0)}},
         "top_rules": rules, "leaves_approved": leaves,
     }
+    if get_tenant(db, tenant_id).mode == "organization":
+        out.update(_org_part(db, tenant_id, cfg, year, month, department))
     out["highlights"] = highlights(out)
     return out
 
 
+def _org_part(db, tenant_id, cfg, year, month, department) -> dict:
+    """Companies have no minimum-percentage rule: the wrap-up is about payable days, LOP, late marks, overtime."""
+    from backend.services.workforce import build_timesheet
+    t = build_timesheet(db, tenant_id, cfg, year, month, department)
+    alerts = sorted([r for r in t["rows"] if r["alerts"] or r["lop_days"]],
+                    key=lambda r: (-r["lop_days"], -r["late_marks"], r["name"]))
+    pol = t["policy"]
+    return {"mode": "organization", "threshold": 90.0, "units_label": "Team" if department else "Department",
+            "org": {"paid_percent": t["attendance_percent"], "employees": t["employees"], "totals": t["totals"],
+                    "alert_counts": t["alerts"], "policy": pol, "rows": t["rows"],
+                    "attention": [{"name": r["name"], "id": r["employee_id"], "team": r["team"],
+                                   "department": r["department"], "payable": r["payable_days"],
+                                   "working": r["working_days"], "lop": r["lop_days"], "late": r["late_marks"],
+                                   "missing": r["missing_punches"], "overtime": r["overtime_h"],
+                                   "alerts": "; ".join(a["text"] for a in r["alerts"])} for r in alerts]}}
+
+
 def highlights(m: dict) -> list[str]:
     h, at, line = [], m["attendance"], m["threshold"]
+    org = m.get("org")
     if at["percent"] is None:
         return ["No attendance was recorded in this period."]
     if at["delta"] is not None and abs(at["delta"]) >= 0.5:
@@ -184,9 +210,22 @@ def highlights(m: dict) -> list[str]:
         h.append(f"Attendance was {at['percent']}%" + (f", about the same as {at['prev_label']}." if at["delta"] is not None else "."))
     if m["units"]:
         lo = m["units"][0]
-        if lo["percent"] is not None and lo["percent"] < line:
+        if lo["percent"] is not None and lo["percent"] < line and not org:
             h.append(f"{lo['name']} has the lowest attendance at {lo['percent']}%, below the {line:g}% minimum.")
-    if m["defaulter_count"]:
+    if org:
+        h[0] = h[0].replace("Attendance", "Shift attendance", 1)
+        t, a = org["totals"], org["alert_counts"]
+        h.append(f"Paid attendance was {org['paid_percent']}% across {org['employees']} employees: "
+                 f"{t.get('lop_days', 0):g} loss-of-pay days ({t.get('absent', 0):g} unpaid absences, "
+                 f"{t.get('half_days', 0):g} half days).")
+        if t.get("late_marks"):
+            h.append(f"{t['late_marks']:g} late marks; {a.get('habitual_late', 0)} employee(s) are habitually late.")
+        if t.get("missing_punches"):
+            h.append(f"{t['missing_punches']:g} days have no exit punch; {a.get('missing_punch', 0)} employee(s) "
+                     f"need attendance regularization.")
+        if a.get("overtime"):
+            h.append(f"{a['overtime']} employee(s) are above {org['policy']['overtime_alert_hours']:g} h overtime.")
+    elif m["defaulter_count"]:
         h.append(f"{m['defaulter_count']} of {m['people_counted']} students are below {line:g}% this month "
                  f"(list attached).")
     o = m["cases"]["open_now"]
@@ -240,34 +279,62 @@ def render_html(m: dict, dashboard_url: str = "") -> str:
             f'text-decoration:none;font:600 14px Arial,sans-serif;padding:10px 16px;border-radius:8px;display:inline-block">'
             f'Open the dashboard</a></p>' if dashboard_url else "")
     so_far = " (month to date)" if m["partial"] else ""
+    org = m.get("org")
+    if org:  # company wording and numbers: shifts, employees, payable days, loss of pay
+        t, pol = org["totals"], org["policy"]
+        sub = (f"Shift {pol['shift_start']}–{pol['shift_end']} · {pol['grace_minutes']} min grace · "
+               f"{pol['late_marks_per_half_day']} late marks = ½ day loss of pay")
+        stats = (_stat('Paid attendance', f"{org['paid_percent']}%" if org['paid_percent'] is not None else '—',
+                       f"{t.get('payable_days', 0):g} of {t.get('working_days', 0):g} days payable")
+                 + _stat('Loss-of-pay days', f"{t.get('lop_days', 0):g}", f"{t.get('absent', 0):g} absent · {t.get('half_days', 0):g} half days")
+                 + _stat('Late marks', f"{t.get('late_marks', 0):g}", f"{t.get('missing_punches', 0):g} missing exit punches")
+                 + _stat('New cases', c['new'], f"{c['high']} high · {c['med']} medium"))
+        att = org["attention"]
+        al = "".join(f"<tr><td {td}>{escape(r['name'])}</td><td {td}>{escape(r['id'])}</td><td {td}>{escape(r['team'] or '')}</td>"
+                     f"<td {td}>{r['payable']:g}/{r['working']}</td><td {td}><b style='color:{ROSE}'>{r['lop']:g}</b></td>"
+                     f"<td {td}>{r['late']}</td><td {td}>{r['missing']}</td></tr>" for r in att[:15])
+        people_block = (f'<h2 style="font:700 15px Arial,sans-serif;color:{INK};margin:24px 0 6px">Employees needing HR attention</h2>'
+                        + ((f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><th {th}>Name</th>'
+                            f'<th {th}>Employee ID</th><th {th}>Team</th><th {th}>Payable</th><th {th}>LOP</th>'
+                            f'<th {th}>Late</th><th {th}>No exit</th></tr>{al}</table>'
+                            + (f'<p style="font:12px Arial,sans-serif;color:{MUTED}">+ {len(att) - 15} more in the attached payroll CSV.</p>' if len(att) > 15 else ''))
+                           if att else f'<p style="font:13px Arial,sans-serif;color:{MUTED}">No loss of pay or HR alerts this month.</p>'))
+        review_tail = (f"{m['leaves_approved']} leave/WFH requests approved. Overtime: {t.get('overtime_h', 0):g} h. "
+                       f"Early exits during a shift: {at['left_early']}.")
+        week_title = "Shift attendance by week"
+    else:
+        sub = f"minimum attendance {line:g}%"
+        stats = (_stat('Attendance', f"{at['percent']}%" if at['percent'] is not None else '—', delta)
+                 + _stat(f'Below {line:g}%', m['defaulter_count'], f"of {m['people_counted']} students")
+                 + _stat('New cases', c['new'], f"{c['high']} high · {c['med']} medium")
+                 + _stat('Classes held', m['sessions']['held'], f"{m['sessions']['cancelled']} cancelled"))
+        people_block = (f'<h2 style="font:700 15px Arial,sans-serif;color:{INK};margin:24px 0 6px">Students below {line:g}%</h2>'
+                        + (('<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+                            f'<th {th}>Name</th><th {th}>Roll no.</th><th {th}>Class</th><th {th}>Attended</th><th {th}>%</th></tr>{dl}</table>{more}')
+                           if m['defaulters'] else f'<p style="font:13px Arial,sans-serif;color:{MUTED}">Nobody is below the minimum this month.</p>'))
+        review_tail = (f"{m['leaves_approved']} leave/OD requests approved. Late arrivals: {at['late']} "
+                       f"({at['late_pct'] or 0}% of attended classes). Left class early (gate exit during class): {at['left_early']}.")
+        week_title = "Attendance by week"
     return f"""<!doctype html><html><body style="margin:0;background:#f4f4f5;padding:24px 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#fff;border-radius:14px;padding:28px">
 <tr><td>
 <div style="font:600 12px Arial,sans-serif;color:{BRAND};letter-spacing:.04em;text-transform:uppercase">CheckIt · Monthly wrap-up</div>
 <h1 style="font:700 22px Arial,sans-serif;color:{INK};margin:6px 0 2px">{escape(scope)}: {escape(m['month_label'])}{so_far}</h1>
-<div style="font:13px Arial,sans-serif;color:{MUTED}">{m['from']} to {m['to']} · minimum attendance {line:g}%</div>
+<div style="font:13px Arial,sans-serif;color:{MUTED}">{m['from']} to {m['to']} · {escape(sub)}</div>
 <ul style="font:14px/1.5 Arial,sans-serif;color:{INK};padding-left:18px;margin:18px 0">{hl}</ul>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate"><tr>
-{_stat('Attendance', f"{at['percent']}%" if at['percent'] is not None else '—', delta)}
-{_stat(f'Below {line:g}%', m['defaulter_count'], f"of {m['people_counted']} students")}
-{_stat('New cases', c['new'], f"{c['high']} high · {c['med']} medium")}
-{_stat('Classes held', m['sessions']['held'], f"{m['sessions']['cancelled']} cancelled")}
+{stats}
 </tr></table>
-<h2 style="font:700 15px Arial,sans-serif;color:{INK};margin:24px 0 6px">Attendance by week</h2>
+<h2 style="font:700 15px Arial,sans-serif;color:{INK};margin:24px 0 6px">{week_title}</h2>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{weeks}</table>
 <h2 style="font:700 15px Arial,sans-serif;color:{INK};margin:24px 0 6px">By {m['units_label'].lower()} (lowest first)</h2>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{units}</table>
-<h2 style="font:700 15px Arial,sans-serif;color:{INK};margin:24px 0 6px">Students below {line:g}%</h2>
-{('<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-  f'<th {th}>Name</th><th {th}>Roll no.</th><th {th}>Class</th><th {th}>Attended</th><th {th}>%</th></tr>{dl}</table>{more}')
- if m['defaulters'] else f'<p style="font:13px Arial,sans-serif;color:{MUTED}">Nobody is below the minimum this month.</p>'}
+{people_block}
 <h2 style="font:700 15px Arial,sans-serif;color:{INK};margin:24px 0 6px">Irregularities and reviews</h2>
 <p style="font:13px/1.6 Arial,sans-serif;color:{INK};margin:0">{c['new']} new cases this month: {c['confirmed']} confirmed,
 {c['dismissed']} dismissed, {c['still_open']} still open. Waiting now: <b>{c['open_now']['high']} high</b>,
-{c['open_now']['med']} medium, {c['open_now']['low']} low. {m['leaves_approved']} leave/OD requests approved.
-Late arrivals: {at['late']} ({at['late_pct'] or 0}% of attended classes). Left class early (gate exit
-during class): {at['left_early']}.</p>
+{c['open_now']['med']} medium, {c['open_now']['low']} low. {review_tail}</p>
 {f'<p style="font:13px Arial,sans-serif;color:{MUTED};margin:10px 0 2px">Most frequent checks that fired:</p><ul style="font:13px Arial,sans-serif;color:{INK};padding-left:18px;margin:0">{rules}</ul>' if rules else ''}
 {link}
 <p style="font:11px/1.5 Arial,sans-serif;color:{MUTED};margin-top:24px">Flags are prompts for human review, not findings of misconduct.
@@ -279,16 +346,32 @@ def render_text(m: dict, dashboard_url: str = "") -> str:
     at = m["attendance"]
     lines = [f"CheckIt monthly wrap-up: {m['department'] or m['tenant']}, {m['month_label']}", ""]
     lines += [f"- {x}" for x in m["highlights"]]
-    lines += ["", f"Attendance: {at['percent']}%  |  Below {m['threshold']:g}%: {m['defaulter_count']}  |  "
-                  f"New cases: {m['cases']['new']}", ""]
+    if m.get("org"):
+        t = m["org"]["totals"]
+        lines += ["", f"Paid attendance: {m['org']['paid_percent']}%  |  Loss-of-pay days: {t.get('lop_days', 0):g}  |  "
+                      f"Late marks: {t.get('late_marks', 0):g}  |  New cases: {m['cases']['new']}", ""]
+    else:
+        lines += ["", f"Attendance: {at['percent']}%  |  Below {m['threshold']:g}%: {m['defaulter_count']}  |  "
+                      f"New cases: {m['cases']['new']}", ""]
     lines += [f"{w['label']}: {w['percent']}%" for w in m["weeks"]]
     if dashboard_url:
         lines += ["", f"Dashboard: {dashboard_url}/dashboard"]
     return "\n".join(lines)
 
 
+def attachment_name(m: dict, dep: str | None = None) -> str:
+    base = "payroll_" if m.get("org") else f"below_{int(m['threshold'])}pct_"
+    return f"{base}{m['month']}{'_' + dep if dep else ''}.csv"
+
+
 def defaulters_csv(m: dict) -> bytes:
     buf = io.StringIO()
+    if m.get("org"):  # companies get the payroll sheet instead of a defaulter list
+        from backend.services.workforce import PAYROLL_COLUMNS
+        w = csv.DictWriter(buf, fieldnames=PAYROLL_COLUMNS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(m["org"]["rows"])
+        return buf.getvalue().encode("utf-8-sig")
     w = csv.writer(buf)
     w.writerow(["name", "roll_no", "class", "department", "attended", "sessions", "percent", "late"])
     for r in m["defaulters"]:
@@ -311,7 +394,7 @@ def send_monthly(db: DbSession, tenant_id: str, year: int, month: int, recipient
         subject = f"Attendance wrap-up · {dep + ' · ' if dep else ''}{m['month_label']}"
         try:
             mailer.send(emails, subject, render_html(m, url), render_text(m, url),
-                        [(f"below_{int(m['threshold'])}pct_{m['month']}{'_' + dep if dep else ''}.csv",
+                        [(attachment_name(m, dep),
                           defaulters_csv(m), "text/csv")])
             ok, err = True, None
         except Exception as e:  # noqa: BLE001 — report every failure back to the caller

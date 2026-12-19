@@ -6,6 +6,9 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 $py = ".\.venv\Scripts\python.exe"
 if (-not (Test-Path $py)) { Write-Host "Run .\start.ps1 once first (it creates .venv)." -ForegroundColor Yellow; exit 1 }
 $failed = @()
+# From here every step is judged by its exit code. Tools such as Vite print warnings (e.g. bundle size)
+# on stderr, and under "Stop" Windows PowerShell turns that text into a fatal error and aborts the run.
+$ErrorActionPreference = "Continue"
 
 Write-Host "`n[1/4] Whitespace/conflict markers" -ForegroundColor Cyan
 git diff --check HEAD; if ($LASTEXITCODE) { $failed += "conflict markers or trailing whitespace" }

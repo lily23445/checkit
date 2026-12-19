@@ -1,0 +1,35 @@
+person_id,name,department,role,group_id,residence,card_id,email
+T-FE-01,Prof. Sunita Bapat,CS,teacher,,,,sunita.bapat@demo.local
+T-FE-02,Prof. Nikhil Gadgil,CS,teacher,,,,nikhil.gadgil@demo.local
+T-FE-03,Prof. Farah Siddiqui,CS,teacher,,,,farah.siddiqui@demo.local
+T-FE-04,Prof. Ajay Lele,CS,teacher,,,,ajay.lele@demo.local
+2026CSA01,Aarav Kulkarni,CS,student,CS-FE-A,day,FE-CARD-001,2026csa01@demo.local
+2026CSA02,Diya Rao,CS,student,CS-FE-A,day,FE-CARD-002,2026csa02@demo.local
+2026CSA03,Kabir Kapoor,CS,student,CS-FE-A,day,FE-CARD-003,2026csa03@demo.local
+2026CSA04,Ananya Naik,CS,student,CS-FE-A,hostel,FE-CARD-004,2026csa04@demo.local
+2026CSA05,Ishaan Bhosale,CS,student,CS-FE-A,day,FE-CARD-005,2026csa05@demo.local
+2026CSA06,Saanvi Nair,CS,student,CS-FE-A,day,FE-CARD-006,2026csa06@demo.local
+2026CSA07,Rohan Chavan,CS,student,CS-FE-A,day,FE-CARD-007,2026csa07@demo.local
+2026CSA08,Kiara Khan,CS,student,CS-FE-A,day,FE-CARD-008,2026csa08@demo.local
+2026CSA09,Vihaan Jadhav,CS,student,CS-FE-A,day,FE-CARD-009,2026csa09@demo.local
+2026CSA10,Myra Shah,CS,student,CS-FE-A,day,FE-CARD-010,2026csa10@demo.local
+2026CSA11,Arnav Bhat,CS,student,CS-FE-A,hostel,FE-CARD-011,2026csa11@demo.local
+2026CSA12,Tara Mishra,CS,student,CS-FE-A,day,FE-CARD-012,2026csa12@demo.local
+2026CSA13,Dhruv Desai,CS,student,CS-FE-A,day,FE-CARD-013,2026csa13@demo.local
+2026CSA14,Avni Patil,CS,student,CS-FE-A,day,FE-CARD-014,2026csa14@demo.local
+2026CSA15,Yuvraj Menon,CS,student,CS-FE-A,day,FE-CARD-015,2026csa15@demo.local
+2026CSA16,Ira Pillai,CS,student,CS-FE-A,day,FE-CARD-016,2026csa16@demo.local
+2026CSA17,Reyansh Verma,CS,student,CS-FE-A,day,FE-CARD-017,2026csa17@demo.local
+2026CSA18,Navya Fernandes,CS,student,CS-FE-A,day,FE-CARD-018,2026csa18@demo.local
+2026CSA19,Atharv Joshi,CS,student,CS-FE-A,hostel,FE-CARD-019,2026csa19@demo.local
+2026CSA20,Pari Reddy,CS,student,CS-FE-A,day,FE-CARD-020,2026csa20@demo.local
+2026CSA21,Shaurya Gokhale,CS,student,CS-FE-A,day,FE-CARD-021,2026csa21@demo.local
+2026CSA22,Aanya Thakur,CS,student,CS-FE-A,day,FE-CARD-022,2026csa22@demo.local
+2026CSA23,Krish Deshpande,CS,student,CS-FE-A,day,FE-CARD-023,2026csa23@demo.local
+2026CSA24,Siya Sawant,CS,student,CS-FE-A,day,FE-CARD-024,2026csa24@demo.local
+2026CSA25,Advait Pawar,CS,student,CS-FE-A,day,FE-CARD-025,2026csa25@demo.local
+2026CSA26,Riya Kamath,CS,student,CS-FE-A,hostel,FE-CARD-026,2026csa26@demo.local
+2026CSA27,Vivaan Iyer,CS,student,CS-FE-A,day,FE-CARD-027,2026csa27@demo.local
+2026CSA28,Anika Gupta,CS,student,CS-FE-A,day,FE-CARD-028,2026csa28@demo.local
+2026CSA29,Rudra Shetty,CS,student,CS-FE-A,day,FE-CARD-029,2026csa29@demo.local
+2026CSA30,Mahi Agarwal,CS,student,CS-FE-A,day,FE-CARD-030,2026csa30@demo.local

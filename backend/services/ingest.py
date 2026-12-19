@@ -36,8 +36,8 @@ def resolve_person(db: DbSession, tenant_id: str, *, person_id=None, external_id
             return p
     if card_id:
         at = at or now()
-        ca = db.execute(select(CardAssignment).where(
-            CardAssignment.card_id == card_id,
+        ca = db.execute(select(CardAssignment).join(Person, Person.id == CardAssignment.person_id).where(
+            Person.tenant_id == tenant_id, CardAssignment.card_id == card_id,
             or_(CardAssignment.valid_from.is_(None), CardAssignment.valid_from <= at),
             or_(CardAssignment.valid_to.is_(None), CardAssignment.valid_to > at),
         )).scalar()
@@ -98,7 +98,7 @@ def ingest_entry(db: DbSession, tenant_id: str, ent: EntryLogIn, bounce_s: int =
                  ) -> tuple[EntryLog | None, str]:
     ts = to_utc(ent.ts)
     gate = db.get(Gate, ent.gate_id)
-    if gate is None:
+    if gate is None or gate.tenant_id != tenant_id:
         log_error(db, tenant_id, ent.source, ent.model_dump(mode="json"), "Unknown gate")
         return None, "error"
     person = resolve_person(db, tenant_id, person_id=ent.person_id, card_id=ent.card_id, at=ts)

@@ -154,7 +154,7 @@ class NewUserIn(BaseModel):
     role: str = "subject"
     department: str | None = None
     group_id: str | None = None
-    residence: str = "day"
+    residence: str | None = None
     password: str | None = None  # blank -> a temporary password is generated and shown once
     course_ids: list[str] = []
 
@@ -213,10 +213,11 @@ def create_user(body: NewUserIn, db: DbSession = Depends(get_db), user: User = D
         if not_mine:
             raise HTTPException(403, "You can only enrol students in classes you teach.")
     dept = (body.department or user.department or "").strip() or None
+    is_student = body.role == "subject"
 
     p = Person(id=new_id("per"), tenant_id=user.tenant_id, external_id=ext, name=name, role=APP_ROLES[body.role],
-               department=dept, group_id=(body.group_id or "").strip() or None,
-               residence=body.residence if body.residence in ("day", "hostel") else "day")
+               department=dept, group_id=((body.group_id or "").strip() or None) if is_student else None,
+               residence=(body.residence if body.residence in ("day", "hostel") else "day") if is_student else None)
     db.add(p)
     db.flush()
     temp = None

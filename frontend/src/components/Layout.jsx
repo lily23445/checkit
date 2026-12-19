@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, CalendarClock, ClipboardCheck, FileClock, FileText, Inbox, LayoutDashboard, LogOut, Menu, Network, QrCode, Settings, User, Users, X } from 'lucide-react'
+import { BarChart3, Banknote, CalendarClock, ClipboardCheck, FileClock, FileText, Inbox, LayoutDashboard, LogOut, Menu, Network, QrCode, Settings, User, Users, X } from 'lucide-react'
 import { api, setSession } from '../lib/api'
 import { useAuth, useMode } from '../lib/auth'
 import { ThemeToggle } from '../lib/theme'
@@ -16,18 +16,20 @@ const SECTIONS = [
     { to: '/dashboard', label: 'Overview', icon: LayoutDashboard, roles: [...STAFF, 'capturer'] },
     { to: '/capture', label: m => `Take attendance`, icon: QrCode, roles: ['admin', 'capturer'] },
     { to: '/checkin', label: 'Check in', icon: QrCode, roles: ['subject'] },
-    { to: '/me', label: 'My attendance', icon: User, roles: ['subject'] },
+    { to: '/me', label: m => m === 'organization' ? 'My timesheet' : 'My attendance', icon: User, roles: ['subject'] },
   ] },
   { title: 'Records', items: [
     { to: '/sessions', label: m => L(m, 'sessions'), icon: CalendarClock, roles: [...STAFF, 'capturer'] },
     { to: '/people', label: m => L(m, 'subjects'), icon: Users, roles: [...STAFF, 'capturer'] },
-    { to: '/exceptions', label: 'Leave & on-duty', icon: ClipboardCheck, roles: STAFF },
+    { to: '/timesheets', label: 'Timesheets & payroll', icon: Banknote, roles: ['admin', 'reviewer', 'oversight'], modes: ['organization'] },
+    { to: '/exceptions', label: m => m === 'organization' ? 'Leave & WFH' : 'Leave & on-duty', icon: ClipboardCheck, roles: STAFF },
     { to: '/reports', label: 'Reports', icon: FileText, roles: [...STAFF, 'capturer'] },
+    { to: '/audit', label: 'Audit log', icon: FileClock, roles: STAFF, modes: ['organization'] },
   ] },
   { title: 'Insights', items: [
-    { to: '/buddy-pairs', label: 'Buddy patterns', icon: Network, roles: STAFF },
-    { to: '/analytics', label: 'Detection accuracy', icon: BarChart3, roles: STAFF },
-    { to: '/audit', label: 'Audit log', icon: FileClock, roles: STAFF },
+    { to: '/buddy-pairs', label: 'Buddy patterns', icon: Network, roles: STAFF, modes: ['education'] },
+    { to: '/analytics', label: 'Detection accuracy', icon: BarChart3, roles: STAFF, modes: ['education'] },
+    { to: '/audit', label: 'Audit log', icon: FileClock, roles: STAFF, modes: ['education'] },
   ] },
   { title: 'Admin', items: [
     { to: '/setup', label: 'Settings & sources', icon: Settings, roles: ['admin'] },
@@ -85,7 +87,7 @@ export default function Layout() {
       </div>
       <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto px-3 pt-2 pb-4">
         {SECTIONS.map((sec, i) => {
-          const items = sec.items.filter(n => n.roles.includes(role))
+          const items = sec.items.filter(n => n.roles.includes(role) && (!n.modes || n.modes.includes(mode)))
           if (!items.length) return null
           return (
             <div key={i}>

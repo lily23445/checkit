@@ -52,7 +52,11 @@ export default function BuddyPairs() {
                 <td><Link to={`/people/${e.b}`} className="hover:underline">{e.b_name}</Link></td>
                 <td>{e.support_days}</td><td>{Math.round(e.concentration * 100)}%</td><td>{Math.round(e.baseline * 100)}%</td>
                 <td><Badge tone={e.lift >= 6 ? 'red' : 'amber'}>{e.lift}×</Badge></td>
-                <td>{e.flag ? <StatusBadge s={e.flag.status} /> : <span className="text-xs text-zinc-400">watch</span>}</td>
+                <td>{e.flag?.case_id
+                  ? <Link to={`/flags?case=${encodeURIComponent(e.flag.case_id)}`} className="inline-flex items-center gap-1.5 hover:underline"><StatusBadge s={e.flag.status} />Case</Link>
+                  : e.examples?.[0]?.session_id
+                    ? <Link to={`/sessions/${e.examples[0].session_id}`} className="text-xs text-brand-700 hover:underline">Session evidence</Link>
+                    : <span className="text-xs text-zinc-400">watch</span>}</td>
               </tr>))}</tbody>
           </table>
         </Card>

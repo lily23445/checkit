@@ -53,9 +53,9 @@ def list_sessions(day: str | None = None, mine: bool = False, group_id: str | No
 @router.get("/sessions/{sid}/audit")
 def session_audit(sid: str, db: DbSession = Depends(get_db), user: User = Depends(require(*STAFF))):
     s = db.get(Session, sid)
-    if not s:
+    if not s or s.tenant_id != user.tenant_id:
         raise HTTPException(404)
-    persons = {p.id: p for p in db.execute(select(Person)).scalars()}
+    persons = {p.id: p for p in db.execute(select(Person).where(Person.tenant_id == user.tenant_id)).scalars()}
     recs = {r.person_id: r for r in db.execute(select(AttendanceRecord).where(AttendanceRecord.session_id == sid)).scalars()}
     enrolled = [e.person_id for e in db.execute(select(Enrollment).where(Enrollment.course_id == s.course_id)).scalars()] \
         if s.course_id else []

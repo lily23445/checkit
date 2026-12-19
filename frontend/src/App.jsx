@@ -9,6 +9,7 @@ import Sessions from './pages/Sessions'
 import SessionDetail from './pages/SessionDetail'
 import People from './pages/People'
 import PersonDetail from './pages/PersonDetail'
+import EvidenceRecord from './pages/EvidenceRecord'
 import Capture from './pages/Capture'
 import Projector from './pages/Projector'
 import Checkin from './pages/Checkin'
@@ -19,6 +20,7 @@ import Analytics from './pages/Analytics'
 import Exceptions from './pages/Exceptions'
 import Me from './pages/Me'
 import Audit from './pages/Audit'
+import Timesheets from './pages/Timesheets'
 
 function Home() {
   const s = useAuth()
@@ -46,6 +48,7 @@ export default function App() {
         <Route path="/sessions/:sid" element={<SessionDetail />} />
         <Route path="/people" element={<People />} />
         <Route path="/people/:pid" element={<PersonDetail />} />
+        <Route path="/records/:kind/:id" element={<EvidenceRecord />} />
         <Route path="/capture" element={<Capture />} />
         <Route path="/checkin" element={<Checkin />} />
         <Route path="/setup" element={<Setup />} />
@@ -54,6 +57,7 @@ export default function App() {
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/exceptions" element={<Exceptions />} />
         <Route path="/me" element={<Me />} />
+        <Route path="/timesheets" element={<Timesheets />} />
         <Route path="/audit" element={<Audit />} />
         <Route path="*" element={<Home />} />
       </Route>

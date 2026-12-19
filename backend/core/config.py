@@ -56,6 +56,20 @@ DEFAULT_TENANT_CONFIG: dict = {
     # Defaulter line and term end, used by the student attendance planner and the monthly wrap-up
     "min_attendance_percent": 75,
     "term_end_date": "",  # YYYY-MM-DD; empty = end of next month
+    # Organization mode only: shift policy behind timesheets, late marks, half days, overtime and loss of pay
+    "workforce": {
+        "shift_start": "08:30", "shift_end": "15:30",
+        "grace_minutes": 10,           # punch-in later than start + grace = late mark
+        "early_leave_minutes": 15,     # punch-out earlier than end - this = early leave
+        "full_day_hours": 6.5,         # at least this on site = full day
+        "half_day_hours": 3.5,         # at least this (but under a full day) = half day; less = absent
+        "overtime_after_hours": 8.0,   # hours beyond this are overtime
+        "late_marks_per_half_day": 3,  # every N late marks in a month cost half a day of pay
+        "weekly_off": [5, 6],          # Mon=0 ... Sun=6
+        "habitual_late_alert": 4,      # late marks in the month that raise an HR alert
+        "overtime_alert_hours": 20,    # monthly overtime that raises an HR alert
+        "missing_punch_alert": 3,      # in-without-out days that raise a regularization alert
+    },
     # Emails. recipients: [{"name", "email", "department" (empty = whole institution)}]
     "monthly_report": {"auto": False, "recipients": []},  # auto = send last month's on the 1st
     "daily_digest": {"auto": False, "recipients": [], "hour": 8},

@@ -1,1 +1,1 @@
-{"name":"CheckIt Attendance","short_name":"CheckIt","start_url":"/checkin","display":"standalone","background_color":"#0f172a","theme_color":"#0f172a","icons":[]}
+{"name":"CheckIt Attendance","short_name":"CheckIt","id":"/","start_url":"/checkin","scope":"/","display":"standalone","background_color":"#0f172a","theme_color":"#4f46e5","icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}

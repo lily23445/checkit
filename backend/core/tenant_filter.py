@@ -8,6 +8,8 @@ round. Tables without their own tenant_id are limited through the person or sess
 Background jobs, the seed and sign-in itself run without a tag and see everything, as before.
 Pass execution_options(all_tenants=True) to a query that must cross tenants on purpose.
 """
+from contextlib import contextmanager
+
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session, with_loader_criteria
 
@@ -22,6 +24,20 @@ TENANT_KEY = "tenant_id"
 
 def set_tenant(db: Session, tenant_id: str) -> None:
     db.info[TENANT_KEY] = tenant_id
+
+
+@contextmanager
+def tenant_scope(db: Session, tenant_id: str):
+    """Limit reads to one tenant for this block, also when no user is signed in (scheduled emails, n8n)."""
+    before = db.info.get(TENANT_KEY)
+    db.info[TENANT_KEY] = tenant_id
+    try:
+        yield
+    finally:
+        if before is None:
+            db.info.pop(TENANT_KEY, None)
+        else:
+            db.info[TENANT_KEY] = before
 
 
 def _tenant_models():
