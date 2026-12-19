@@ -4,6 +4,10 @@ A monitoring and analytics layer that sits **above** any attendance capture (QR,
 It cross-references sources, flags irregularities with evidence, and leaves every decision to a human.
 **Flags, not verdicts.** Full design: [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
+Link:
+https://checkit-api-k0t7.onrender.com/
+
+
 ## Run it (no Docker needed)
 
 ```powershell
