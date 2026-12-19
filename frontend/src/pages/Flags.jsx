@@ -9,6 +9,17 @@ import { L } from '../lib/format'
 import Timeline from '../components/Timeline'
 import { Avatar, Badge, Button, Card, ConfBar, Empty, ErrorBox, Input, PageHeader, RiskChip, Segmented, Select, SevBadge, SevDot, Spinner, StatusBadge, cx } from '../components/ui'
 
+// Pattern cases have no single day; show the period from the pattern key (e.g. "B1:2026-11:…" → "Nov 2026").
+function casePeriod(c) {
+  if (c.day) return fmtDate(c.day)
+  const m = (c.pattern_key || '').match(/:(\d{4})-(\d{2})(?:-(\d{2}))?:/)
+  if (m) {
+    const d = new Date(+m[1], +m[2] - 1, m[3] ? +m[3] : 1)
+    return d.toLocaleDateString(undefined, m[3] ? { day: 'numeric', month: 'short', year: 'numeric' } : { month: 'short', year: 'numeric' })
+  }
+  return 'Pattern'
+}
+
 export default function Flags() {
   const [sp] = useSearchParams()
   const caseId = sp.get('case')
@@ -105,7 +116,7 @@ export default function Flags() {
                         <div className="flex items-center gap-2">
                           <SevDot s={c.severity} />
                           <span className="truncate text-sm font-semibold text-zinc-900">{person}{extra > 0 && <span className="font-normal text-zinc-500"> +{extra}</span>}</span>
-                          <span className="ml-auto shrink-0 text-xs text-zinc-400">{c.day ? fmtDate(c.day) : 'Pattern'}</span>
+                          <span className="ml-auto shrink-0 text-xs text-zinc-400">{casePeriod(c)}</span>
                         </div>
                         <div className="mt-0.5 truncate text-[13px] font-medium text-zinc-700">{ruleName(c.rules[0])}{c.rules.length > 1 && <span className="font-normal text-zinc-400"> · +{c.rules.length - 1} more signal{c.rules.length > 2 ? 's' : ''}</span>}</div>
                         <div className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-zinc-500">{c.headline}</div>
@@ -252,7 +263,7 @@ function CaseDetail({ id, mlScore, onChange, onNext }) {
           <SevBadge s={c.severity} />
           {c.status !== 'open' && <StatusBadge s={c.status} />}
           <RiskChip v={c.ml_score ?? mlScore} />
-          <span className="text-xs text-zinc-400">{c.day ? fmtDate(c.day) : 'Pattern across several weeks'} · {c.flag_count} signal{c.flag_count > 1 ? 's' : ''} · {Math.round(c.confidence * 100)}% combined confidence</span>
+          <span className="text-xs text-zinc-400">{c.day ? fmtDate(c.day) : `Pattern · ${casePeriod(c)}`} · {c.flag_count} signal{c.flag_count > 1 ? 's' : ''} · {Math.round(c.confidence * 100)}% combined confidence</span>
           <button type="button" onClick={() => download(`/api/cases/${id}/evidence-pack`, `evidence_${id}.zip`)}
             className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"><FileArchive className="h-3.5 w-3.5" />Evidence pack</button>
         </div>
