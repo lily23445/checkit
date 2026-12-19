@@ -49,25 +49,25 @@ Data lives in a shared Supabase (PostgreSQL) database; there is no local databas
 
 ## What's inside
 
-| Area | Where |
-|---|---|
-| Source adapters (QR, portal, RFID, biometric, face, ERP CSV, OCR stub) | `backend/adapters`, `backend/services/capture.py` |
-| Signed rotating QR + device binding | `backend/services/qr.py`, `capture.py` |
-| 17 rules (point + contextual + capturer) with suppressions | `backend/detection/rules.py` |
-| Robust Z-score baseline, buddy lift, Isolation Forest, Louvain rings | `backend/detection/ml.py` |
-| Cases, noisy-OR confidence, late-data re-evaluation (annotate, never auto-close) | `backend/detection/engine.py` |
-| Evidence-strength reconciliation per (person, session) | `backend/reconcile/attendance_record.py` |
-| Hash-chained audit log | `backend/core/audit.py` |
-| Synthetic month + planted ground truth | `seed/synthetic_data.py` |
-| Checks | `tools/eval_report.py`, `tools/live_demo_test.py`, `tools/send_rfid.py` |
-| Student attendance planner (classes to attend / can miss, what-if slider) | `backend/services/planner.py`, `AttendancePlanner.jsx` (My attendance) |
-| Monthly wrap-up email to HOD / HR (+ defaulter CSV), daily reviewer digest | `backend/services/monthly_report.py`, `digest.py`, `scheduler.py` (Reports) |
-| Event calendar: strike / rain / festival days excuse absences | `CalendarEvent`, `/api/calendar` (Leave & on-duty) |
-| System alarms (rule spikes, attendance collapse) + what-if threshold preview | `backend/services/health.py` (Overview, Settings) |
-| Evidence pack export (summary, events, audit trail, SHA-256 manifest) | `backend/services/evidence_pack.py` (case → Evidence pack) |
-| Duplicate and ghost identity check | `backend/services/identity.py` (Settings) |
-| Late and left-early tracking (gate exit during class) | `attendance_record.py` (`left_early` signal) |
-| Unit tests + merge check | `tests/`, `.\scripts\check.ps1`, `.github/workflows/ci.yml`, `MERGING.md` |
+| Area                                                                             | Where                                                                             |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Source adapters (QR, portal, RFID, biometric, face, ERP CSV, OCR stub)           | `backend/adapters`, `backend/services/capture.py`                             |
+| Signed rotating QR + device binding                                              | `backend/services/qr.py`, `capture.py`                                        |
+| 17 rules (point + contextual + capturer) with suppressions                       | `backend/detection/rules.py`                                                    |
+| Robust Z-score baseline, buddy lift, Isolation Forest, Louvain rings             | `backend/detection/ml.py`                                                       |
+| Cases, noisy-OR confidence, late-data re-evaluation (annotate, never auto-close) | `backend/detection/engine.py`                                                   |
+| Evidence-strength reconciliation per (person, session)                           | `backend/reconcile/attendance_record.py`                                        |
+| Hash-chained audit log                                                           | `backend/core/audit.py`                                                         |
+| Synthetic month + planted ground truth                                           | `seed/synthetic_data.py`                                                        |
+| Checks                                                                           | `tools/eval_report.py`, `tools/live_demo_test.py`, `tools/send_rfid.py`     |
+| Student attendance planner (classes to attend / can miss, what-if slider)        | `backend/services/planner.py`, `AttendancePlanner.jsx` (My attendance)        |
+| Monthly wrap-up email to HOD / HR (+ defaulter CSV), daily reviewer digest       | `backend/services/monthly_report.py`, `digest.py`, `scheduler.py` (Reports) |
+| Event calendar: strike / rain / festival days excuse absences                    | `CalendarEvent`, `/api/calendar` (Leave & on-duty)                            |
+| System alarms (rule spikes, attendance collapse) + what-if threshold preview     | `backend/services/health.py` (Overview, Settings)                               |
+| Evidence pack export (summary, events, audit trail, SHA-256 manifest)            | `backend/services/evidence_pack.py` (case → Evidence pack)                     |
+| Duplicate and ghost identity check                                               | `backend/services/identity.py` (Settings)                                       |
+| Late and left-early tracking (gate exit during class)                            | `attendance_record.py` (`left_early` signal)                                  |
+| Unit tests + merge check                                                         | `tests/`, `.\scripts\check.ps1`, `.github/workflows/ci.yml`, `MERGING.md` |
 
 Measured on the seeded data: **37/39 planted proxy scenarios caught**, and 13 of 14 legitimate look-alikes produced no false alarm (one friend pair trips the buddy rule).
 Core rules (shared device, impossible travel, overlap, teacher inflation, relay, buddy, geofence) have 83–100% precision.
@@ -75,6 +75,7 @@ Core rules (shared device, impossible travel, overlap, teacher inflation, relay,
 ## Trained model and register OCR
 
 **Case-risk model** (`backend/detection/risk_model.py`): a gradient-boosted classifier trained on every case.
+
 - **Features:** which signals fired and how strongly, number of people, the person's flag history and attendance rate, the share of weak evidence that day, gate entries and hostel status.
 - **Labels:** the planted ground truth, plus every reviewer decision (confirm = proxy, dismiss = fine). Reviewer decisions get 3× weight, so the model adapts to each institution.
 - **Evaluation:** tested on people it never saw during training, against the rules alone. On the demo data it reaches 0.999 average precision versus 0.60–0.78 for the rules alone.
@@ -84,6 +85,7 @@ Core rules (shared device, impossible travel, overlap, teacher inflation, relay,
 - **Retraining:** run `POST /api/ml/train` (Admin or Dean); `GET /api/ml/status` shows the metrics. The seed script trains it automatically.
 
 **Register OCR** (`backend/adapters/ocr_register.py`) uses Windows' built-in OCR engine, so it needs no download or cloud call. RapidOCR is used instead if it's installed.
+
 1. The teacher uploads a photo with `POST /api/capture/register/upload?session_id=…`.
 2. Table rows are rebuilt from the word positions.
 3. Each row is matched to an enrolled student by roll number, with OCR mistakes repaired (O→0, I→1 and similar), or by name.
@@ -93,6 +95,7 @@ Core rules (shared device, impossible travel, overlap, teacher inflation, relay,
 7. The photo is deleted as soon as it has been read.
 
 On `templates/sample_register.png` (40 students: 32 P, 7 A, one row missing, one roll number written `0O4`):
+
 - every roll number was matched, including `0O4`
 - all 32 P marks were read correctly, and nobody was wrongly marked present
 - all 7 A marks were flagged for the teacher to check
@@ -102,7 +105,9 @@ On `templates/sample_register.png` (40 students: 32 P, 7 A, one row missing, one
 Run `python tools/test_ml_ocr.py http://127.0.0.1:8000 <session_id>` to check both features end to end.
 
 ## Roadmap (slides)
+
 Handwriting model for register marks + Siamese signature verification · face add-on with liveness (consent-gated) · BLE proximity / mid-session re-scan · ERP/LMS connectors · multi-tenant SaaS · native app.
 
 ## Privacy defaults
+
 No raw photos are stored, and register images are discarded. Face events require recorded consent, plus guardian consent for minors (DPDP Act 2023). UTC storage with tenant-timezone display. Reviewer actions are the only mutations to a flag's status, and every one is audit-logged.
