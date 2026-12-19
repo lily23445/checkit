@@ -7,7 +7,7 @@ import { useAuth, useMode } from '../lib/auth'
 import { L, fmtDate } from '../lib/format'
 import { Card, ErrorBox, PageHeader, SevDot, Spinner, Stat, cx } from '../components/ui'
 
-const tip = { contentStyle: { borderRadius: 10, border: '1px solid #e4e4e7', fontSize: 12, boxShadow: '0 4px 12px rgba(0,0,0,.06)' } }
+const tip = { contentStyle: { borderRadius: 10, border: '1px solid var(--chart-border)', backgroundColor: 'var(--chart-surface)', color: 'var(--color-ink)', fontSize: 12, boxShadow: '0 12px 32px rgba(0,0,0,.2)' } }
 
 export default function Dashboard() {
   const s = useAuth()
@@ -37,7 +37,7 @@ export default function Dashboard() {
         </div>
       ))}
       {canReview && (
-        <Link to="/flags" className="group mb-6 flex flex-col justify-between gap-4 rounded-2xl bg-zinc-900 p-6 text-white shadow-sm transition hover:bg-zinc-800 sm:flex-row sm:items-center">
+        <Link to="/flags" className="group mb-6 flex flex-col justify-between gap-4 rounded-2xl bg-zinc-900 p-6 text-white shadow-sm ring-1 ring-zinc-200/80 transition hover:bg-zinc-800 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10"><ShieldQuestion className="h-6 w-6" /></div>
             <div>
@@ -45,7 +45,7 @@ export default function Dashboard() {
               <div className="mt-0.5 text-sm text-zinc-400">{oc.med} medium and {oc.low} low priority are also waiting · {x.suppressed_today} honest look-alikes were cleared automatically today</div>
             </div>
           </div>
-          <span className="inline-flex items-center gap-2 self-start rounded-lg bg-white px-4 py-2 text-sm font-medium text-zinc-900 sm:self-auto">Open review queue <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
+          <span className="inline-flex items-center gap-2 self-start rounded-lg bg-[#ffffff] px-4 py-2 text-sm font-medium text-[#0f172a] sm:self-auto">Open review queue <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
         </Link>
       )}
 
@@ -61,13 +61,13 @@ export default function Dashboard() {
           <div className="h-64">
             <ResponsiveContainer>
               <ComposedChart data={x.trend} margin={{ left: -18, right: 6, top: 8 }}>
-                <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#10b981" stopOpacity={0.25} /><stop offset="1" stopColor="#10b981" stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid stroke="#f4f4f5" vertical={false} />
+                <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--chart-ok)" stopOpacity={0.25} /><stop offset="1" stopColor="var(--chart-ok)" stopOpacity={0} /></linearGradient></defs>
+                <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                 <XAxis dataKey="day" tickFormatter={fmtDate} fontSize={11} tickLine={false} axisLine={false} minTickGap={24} />
                 <YAxis fontSize={11} domain={[0, 100]} unit="%" tickLine={false} axisLine={false} />
                 <Tooltip labelFormatter={fmtDate} {...tip} />
-                <Area dataKey="pct" name="Attendance %" fill="url(#g1)" stroke="#10b981" strokeWidth={2} />
-                <Line dataKey="weak_pct" name="Weak-evidence %" stroke="#f59e0b" strokeWidth={2} dot={false} />
+                <Area dataKey="pct" name="Attendance %" fill="url(#g1)" stroke="var(--chart-ok)" strokeWidth={2} />
+                <Line dataKey="weak_pct" name="Weak-evidence %" stroke="var(--chart-warn)" strokeWidth={2} dot={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -95,11 +95,11 @@ export default function Dashboard() {
           <div className="h-52">
             <ResponsiveContainer>
               <BarChart data={x.departments} margin={{ left: -18, right: 6, top: 8 }}>
-                <CartesianGrid stroke="#f4f4f5" vertical={false} />
+                <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                 <XAxis dataKey="department" fontSize={12} tickLine={false} axisLine={false} />
                 <YAxis fontSize={11} domain={[0, 100]} unit="%" tickLine={false} axisLine={false} />
-                <Tooltip cursor={{ fill: '#f4f4f5' }} {...tip} />
-                <Bar dataKey="pct" name="Attendance %" fill="#6366f1" radius={[6, 6, 0, 0]} maxBarSize={56} />
+                <Tooltip cursor={{ fill: 'var(--chart-cursor)' }} {...tip} />
+                <Bar dataKey="pct" name="Attendance %" fill="var(--chart-accent)" radius={[6, 6, 0, 0]} maxBarSize={56} />
               </BarChart>
             </ResponsiveContainer>
           </div>

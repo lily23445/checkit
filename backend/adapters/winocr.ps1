@@ -1,6 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$Path)
 # Windows built-in OCR (Windows.Media.Ocr): no downloads, no cloud. Prints JSON words with pixel boxes.
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]

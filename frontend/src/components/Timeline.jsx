@@ -41,7 +41,7 @@ export default function Timeline({ events = [], entries = [], sessions = {}, hei
   const H = Math.max(height, top + bottom + 40)
   const axis = Math.max(top + 14, H / 2 - (bottom - top) / 2)
 
-  const colorOf = it => it.up ? (it.accepted === false ? '#e11d48' : it.on_campus_network === false ? '#d97706' : '#18181b') : '#7c3aed'
+  const colorOf = it => it.up ? (it.accepted === false ? 'var(--chart-err)' : it.on_campus_network === false ? 'var(--chart-warn)' : 'var(--chart-mark)') : 'var(--chart-gate)'
   const labelOf = it => it.up ? `${(it.person || '').split(' ')[0]} · ${it.source}${it.accepted === false ? ' ✕' : ''}` : `${it.gate} ${it.direction}`
 
   const draw = (it, labelled) => {
@@ -54,8 +54,8 @@ export default function Timeline({ events = [], entries = [], sessions = {}, hei
         aria-label={`Open ${kind} record at ${fmtTime(it.ts)}`}>
         <title>{`${labelOf(it)} · ${fmtTime(it.ts)}`}</title>
         <line x1={it.px} x2={it.px} y1={axis} y2={y} stroke={color} strokeOpacity={labelled ? 0.6 : 0.25} strokeDasharray={it.up ? '' : '3 2'} />
-        <circle cx={it.px} cy={y} r={labelled ? 3.5 : 3} fill={color} stroke="#fff" strokeWidth={1} />
-        {labelled && <text x={it.px + 6} y={y + 3} fontSize="10" fill={color}>{labelOf(it)} <tspan fill="#a1a1aa">{fmtTime(it.ts)}</tspan></text>}
+        <circle cx={it.px} cy={y} r={labelled ? 3.5 : 3} fill={color} stroke="var(--chart-surface)" strokeWidth={1} />
+        {labelled && <text x={it.px + 6} y={y + 3} fontSize="10" fill={color}>{labelOf(it)} <tspan fill="var(--chart-muted)">{fmtTime(it.ts)}</tspan></text>}
       </Link>
     )
   }
@@ -65,19 +65,19 @@ export default function Timeline({ events = [], entries = [], sessions = {}, hei
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[560px]" role="img" aria-label="Evidence timeline">
         {spans.map((s, i) => (
           <g key={i}>
-            <rect x={x(s.a)} y={axis - 10} width={Math.max(2, x(s.b) - x(s.a))} height={20} rx={5} fill="#eef2ff" stroke="#e0e7ff" />
-            <text x={x(s.a) + 6} y={axis + 4} fontSize="10" fontWeight="500" fill="#4338ca">{(s.title || 'session').slice(0, 32)}</text>
+            <rect x={x(s.a)} y={axis - 10} width={Math.max(2, x(s.b) - x(s.a))} height={20} rx={5} fill="var(--chart-span-bg)" stroke="var(--chart-span-stroke)" />
+            <text x={x(s.a) + 6} y={axis + 4} fontSize="10" fontWeight="500" fill="var(--chart-span-text)">{(s.title || 'session').slice(0, 32)}</text>
           </g>
         ))}
-        <line x1={20} x2={W - 20} y1={axis} y2={axis} stroke="#e4e4e7" />
+        <line x1={20} x2={W - 20} y1={axis} y2={axis} stroke="var(--chart-axis)" />
         {Array.from({ length: 7 }, (_, i) => lo + (i * (hi - lo)) / 6).map((t, i) => (
-          <text key={i} x={x(t)} y={H - 4} fontSize="10" textAnchor="middle" fill="#a1a1aa">{fmtTime(new Date(t).toISOString())}</text>
+          <text key={i} x={x(t)} y={H - 4} fontSize="10" textAnchor="middle" fill="var(--chart-text)">{fmtTime(new Date(t).toISOString())}</text>
         ))}
         {pm.map(it => draw(it, labelMarks))}
         {pg.map(it => draw(it, labelGates))}
       </svg>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-zinc-900" />Mark on campus network</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--chart-mark)' }} />Mark on campus network</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-600" />Mark off-network</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-rose-600" />Rejected attempt</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-violet-600" />Gate scan</span>

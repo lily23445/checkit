@@ -21,12 +21,12 @@ function Graph({ nodes, edges, communities }) {
   }, [nodes, communities])
   const comm = {}
   communities.forEach((c, i) => c.forEach(id => { comm[id] = i }))
-  const colors = ['#e11d48', '#7c3aed', '#0891b2', '#d97706', '#059669', '#4f46e5', '#db2777']
+  const colors = ['#fb7185', '#a78bfa', '#22d3ee', '#fbbf24', '#34d399', '#818cf8', '#f472b6']
   const name = Object.fromEntries(nodes.map(n => [n.id, n.name]))
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="max-h-[420px] w-full rounded-xl bg-zinc-50">
-      {edges.map((e, i) => <line key={i} x1={pos[e.a]?.x} y1={pos[e.a]?.y} x2={pos[e.b]?.x} y2={pos[e.b]?.y} stroke={e.flag ? '#e11d48' : '#94a3b8'} strokeWidth={Math.min(6, 1 + e.lift / 3)} opacity={0.7} />)}
-      {nodes.map(n => <g key={n.id}><circle cx={pos[n.id].x} cy={pos[n.id].y} r={7} fill={colors[(comm[n.id] ?? 0) % colors.length]} /><text x={pos[n.id].x + 9} y={pos[n.id].y + 3} fontSize="10" fill="#334155">{name[n.id]}</text></g>)}
+      {edges.map((e, i) => <line key={i} x1={pos[e.a]?.x} y1={pos[e.a]?.y} x2={pos[e.b]?.x} y2={pos[e.b]?.y} stroke={e.flag ? 'var(--chart-err)' : 'var(--chart-guide)'} strokeWidth={Math.min(6, 1 + e.lift / 3)} opacity={0.7} />)}
+      {nodes.map(n => <g key={n.id}><circle cx={pos[n.id].x} cy={pos[n.id].y} r={7} fill={colors[(comm[n.id] ?? 0) % colors.length]} /><text x={pos[n.id].x + 9} y={pos[n.id].y + 3} fontSize="10" fill="var(--chart-label)">{name[n.id]}</text></g>)}
     </svg>
   )
 }

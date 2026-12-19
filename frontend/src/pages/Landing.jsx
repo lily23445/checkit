@@ -2,6 +2,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { ArrowRight, Building2, CheckCircle2, Eye, Fingerprint, GraduationCap, Layers, Lock, QrCode, Scale, ShieldCheck, Smartphone, Sparkles, Users } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { setMode, useModeChoice } from '../lib/mode'
+import { ThemeToggle } from '../lib/theme'
 import { cx } from '../components/ui'
 
 const COPY = {
@@ -52,7 +53,10 @@ export default function Landing() {
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
           <Link to="/" className="flex items-center gap-2"><Logo /><span className="text-[17px] font-semibold tracking-tight">CheckIt</span></Link>
           <AudienceSwitch mode={mode} className="hidden sm:inline-flex" />
-          <Link to="/login" className="inline-flex h-9 items-center rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800">Sign in</Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link to="/login" className="inline-flex h-9 items-center rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800">Sign in</Link>
+          </div>
         </div>
       </header>
 
@@ -161,7 +165,7 @@ export default function Landing() {
 }
 
 export function Logo({ small }) {
-  return <div className={cx('flex items-center justify-center rounded-lg bg-brand-600 text-white', small ? 'h-5 w-5' : 'h-8 w-8')}><ShieldCheck className={small ? 'h-3 w-3' : 'h-[18px] w-[18px]'} /></div>
+  return <img src="/logo.png" alt="" className={cx('shrink-0 rounded-lg object-contain', small ? 'h-7 w-7' : 'h-8 w-8')} />
 }
 
 export function AudienceSwitch({ mode, className }) {
@@ -181,7 +185,7 @@ export function AudienceSwitch({ mode, className }) {
 function HeroPreview({ c }) {
   return (
     <div className="relative">
-      <div className="absolute -inset-4 rounded-[28px] bg-gradient-to-br from-brand-100 to-white" />
+      <div className="absolute -inset-4 rounded-[28px] bg-gradient-to-br from-brand-100 to-zinc-100" />
       <div className="relative rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl shadow-brand-900/5">
         <div className="flex items-center justify-between">
           <div className="text-xs font-medium text-zinc-500">Review queue · today</div>

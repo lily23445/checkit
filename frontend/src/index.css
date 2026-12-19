@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Space Grotesk", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-brand-50: #eef2ff;
   --color-brand-100: #e0e7ff;
   --color-brand-200: #c7d2fe;
@@ -10,19 +12,263 @@
   --color-brand-500: #6366f1;
   --color-brand-600: #4f46e5;
   --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
   --color-ink: #18181b;
-  --color-canvas: #f7f7f8;
+  --color-canvas: #f8fafc;
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #52525b;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+  --color-rose-50: #fff1f2;
+  --color-rose-100: #ffe4e6;
+  --color-rose-200: #fecdd3;
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+  --color-rose-600: #e11d48;
+  --color-rose-700: #be123c;
+  --color-rose-800: #9f1239;
+  --color-rose-900: #881337;
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
+  --color-teal-50: #f0fdfa;
+  --color-teal-100: #ccfbf1;
+  --color-teal-200: #99f6e4;
+  --color-teal-500: #14b8a6;
+  --color-teal-600: #0d9488;
+  --color-teal-700: #0f766e;
+  --color-teal-800: #115e59;
+  --color-teal-900: #134e4a;
+  --color-violet-50: #f5f3ff;
+  --color-violet-100: #ede9fe;
+  --color-violet-200: #ddd6fe;
+  --color-violet-600: #7c3aed;
+  --color-violet-700: #6d28d9;
+  --color-violet-800: #5b21b6;
+  --color-violet-900: #4c1d95;
+  --color-cyan-50: #ecfeff;
+  --color-cyan-100: #cffafe;
+  --color-cyan-200: #a5f3fc;
+  --color-cyan-500: #06b6d4;
+  --color-cyan-600: #0891b2;
+  --color-cyan-700: #0e7490;
+  --color-sky-50: #f0f9ff;
+  --color-sky-100: #e0f2fe;
+  --color-sky-200: #bae6fd;
+  --color-sky-700: #0369a1;
+  --color-sky-800: #075985;
+  --color-blue-50: #eff6ff;
+  --color-blue-100: #dbeafe;
+  --color-blue-200: #bfdbfe;
+  --color-blue-700: #1d4ed8;
+  --color-blue-800: #1e40af;
 }
 
 html, body, #root { height: 100%; }
+:root {
+  color-scheme: light;
+  --chart-grid: #e4e4e7;
+  --chart-axis: #d4d4d8;
+  --chart-guide: #71717a;
+  --chart-text: #52525b;
+  --chart-label: #334155;
+  --chart-muted: #71717a;
+  --chart-surface: #ffffff;
+  --chart-border: #e4e4e7;
+  --chart-cursor: #f4f4f5;
+  --chart-span-bg: #eef2ff;
+  --chart-span-stroke: #4f46e5;
+  --chart-span-text: #3730a3;
+  --chart-ok: #059669;
+  --chart-warn: #d97706;
+  --chart-err: #e11d48;
+  --chart-accent: #4f46e5;
+  --chart-mark: #334155;
+  --chart-gate: #7c3aed;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-brand-50: #151a35;
+  --color-brand-100: #1d2548;
+  --color-brand-200: #303e70;
+  --color-brand-300: #596eae;
+  --color-brand-400: #819cf8;
+  --color-brand-500: #a5b4fc;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #c7d2fe;
+  --color-brand-800: #dbeafe;
+  --color-brand-900: #eef2ff;
+  --color-ink: #e2e8f0;
+  --color-canvas: #080d1c;
+  --color-zinc-50: #0b1020;
+  --color-zinc-100: #111827;
+  --color-zinc-200: #1e293b;
+  --color-zinc-300: #334155;
+  --color-zinc-400: #94a3b8;
+  --color-zinc-500: #b6c4d8;
+  --color-zinc-600: #cbd5e1;
+  --color-zinc-700: #e2e8f0;
+  --color-zinc-800: #f1f5f9;
+  --color-zinc-900: #f8fafc;
+  --color-zinc-950: #ffffff;
+  --color-rose-50: #321522;
+  --color-rose-100: #451a2b;
+  --color-rose-200: #713046;
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+  --color-rose-600: #be123c;
+  --color-rose-700: #fecdd3;
+  --color-rose-800: #ffe4e6;
+  --color-rose-900: #fff1f2;
+  --color-amber-50: #302411;
+  --color-amber-100: #433216;
+  --color-amber-200: #72521d;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #fcd34d;
+  --color-amber-700: #fde68a;
+  --color-amber-800: #fef3c7;
+  --color-amber-900: #fffbeb;
+  --color-emerald-50: #102b23;
+  --color-emerald-100: #153b2d;
+  --color-emerald-200: #23583e;
+  --color-emerald-500: #22c55e;
+  --color-emerald-600: #4ade80;
+  --color-emerald-700: #86efac;
+  --color-emerald-800: #bbf7d0;
+  --color-emerald-900: #dcfce7;
+  --color-teal-50: #102b2c;
+  --color-teal-100: #153b3c;
+  --color-teal-200: #1d5b5b;
+  --color-teal-500: #2dd4bf;
+  --color-teal-600: #5eead4;
+  --color-teal-700: #99f6e4;
+  --color-teal-800: #ccfbf1;
+  --color-teal-900: #f0fdfa;
+  --color-violet-50: #211a37;
+  --color-violet-100: #30234c;
+  --color-violet-200: #4c3675;
+  --color-violet-600: #a78bfa;
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: #ddd6fe;
+  --color-violet-900: #ede9fe;
+  --color-cyan-50: #102b38;
+  --color-cyan-100: #153c4c;
+  --color-cyan-200: #1c5d70;
+  --color-cyan-500: #22d3ee;
+  --color-cyan-600: #67e8f9;
+  --color-cyan-700: #a5f3fc;
+  --color-sky-50: #102739;
+  --color-sky-100: #17364f;
+  --color-sky-200: #245674;
+  --color-sky-700: #bae6fd;
+  --color-sky-800: #e0f2fe;
+  --color-blue-50: #142744;
+  --color-blue-100: #1b385c;
+  --color-blue-200: #285784;
+  --color-blue-700: #bfdbfe;
+  --color-blue-800: #dbeafe;
+  --chart-grid: #26334a;
+  --chart-axis: #334155;
+  --chart-guide: #64748b;
+  --chart-text: #94a3b8;
+  --chart-label: #cbd5e1;
+  --chart-muted: #a1a1aa;
+  --chart-surface: #111827;
+  --chart-border: #334155;
+  --chart-cursor: #1e293b;
+  --chart-span-bg: #1d2548;
+  --chart-span-stroke: #4f46e5;
+  --chart-span-text: #c7d2fe;
+  --chart-ok: #34d399;
+  --chart-warn: #fbbf24;
+  --chart-err: #fb7185;
+  --chart-accent: #818cf8;
+  --chart-mark: #cbd5e1;
+  --chart-gate: #a78bfa;
+}
+
 body {
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "cv11", "ss01";
+  font-optical-sizing: auto;
   background: var(--color-canvas);
   color: var(--color-ink);
 }
+h1, h2, h3 { font-family: var(--font-display); }
 input[type=checkbox], input[type=radio] { accent-color: var(--color-brand-600); }
-::selection { background: var(--color-brand-100); }
+::selection { background: #4338ca; color: #fff; }
+input, select, textarea { color: #18181b; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: #d4d4d8 transparent; }
+
+:root[data-theme="dark"] .bg-white { background-color: #111827; }
+:root[data-theme="dark"] [class~="bg-white/90"] { background-color: rgb(17 24 39 / 0.9); }
+:root[data-theme="dark"] [class~="bg-white/80"] { background-color: rgb(17 24 39 / 0.8); }
+:root[data-theme="dark"] [class~="bg-white/70"] { background-color: rgb(17 24 39 / 0.7); }
+:root[data-theme="dark"] [class~="bg-zinc-900"] { background-color: #111827; }
+:root[data-theme="dark"] [class~="bg-zinc-950"] { background-color: #080d1c; }
+:root[data-theme="dark"] [class~="bg-zinc-900/30"] { background-color: rgb(2 6 23 / 0.65); }
+:root[data-theme="dark"] [class~="hover:bg-zinc-800"]:hover { background-color: #1e293b; }
+:root[data-theme="dark"] [class~="hover:bg-brand-700"]:hover { background-color: #4338ca; }
+:root[data-theme="dark"] [class~="bg-rose-600"] { background-color: #be123c; }
+:root[data-theme="dark"] [class~="hover:bg-rose-700"]:hover { background-color: #9f1239; }
+:root[data-theme="dark"] [class~="bg-emerald-600"] { background-color: #15803d; }
+:root[data-theme="dark"] [class~="hover:bg-emerald-700"]:hover { background-color: #166534; }
+:root[data-theme="dark"] [class~="text-brand-600"] { color: #a5b4fc; }
+:root[data-theme="dark"] [class~="text-brand-700"] { color: #c7d2fe; }
+:root[data-theme="dark"] [class~="text-rose-600"] { color: #fda4af; }
+:root[data-theme="dark"] [class~="text-rose-700"] { color: #fecdd3; }
+:root[data-theme="dark"] [class~="text-amber-600"] { color: #fcd34d; }
+:root[data-theme="dark"] [class~="text-amber-700"] { color: #fde68a; }
+:root[data-theme="dark"] [class~="text-amber-800"] { color: #fef3c7; }
+:root[data-theme="dark"] [class~="text-amber-900"] { color: #fffbeb; }
+:root[data-theme="dark"] [class~="text-emerald-600"] { color: #4ade80; }
+:root[data-theme="dark"] [class~="text-emerald-700"] { color: #86efac; }
+:root[data-theme="dark"] [class~="text-sky-700"] { color: #bae6fd; }
+:root[data-theme="dark"] [class~="text-sky-800"] { color: #e0f2fe; }
+:root[data-theme="dark"] [class~="text-blue-700"] { color: #bfdbfe; }
+:root[data-theme="dark"] [class~="text-violet-700"] { color: #c4b5fd; }
+:root[data-theme="dark"] [class~="text-violet-900"] { color: #ede9fe; }
+:root[data-theme="dark"] [class~="text-zinc-400"] { color: #94a3b8; }
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea { color: #e2e8f0; }
+:root[data-theme="dark"] .scroll-thin { scrollbar-color: #334155 transparent; }
+
+.recharts-cartesian-grid line { stroke: var(--chart-grid) !important; }
+.recharts-cartesian-axis-tick text { fill: var(--chart-text) !important; }
+.recharts-tooltip-wrapper .recharts-default-tooltip {
+  background-color: var(--chart-surface) !important;
+  border-color: var(--chart-border) !important;
+  color: var(--color-ink) !important;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16) !important;
+}
+:root[data-theme="dark"] .recharts-tooltip-wrapper .recharts-default-tooltip {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4) !important;
+}
+.recharts-tooltip-item, .recharts-tooltip-label { color: var(--color-ink) !important; }
+svg[aria-label^="Marks per"] line { stroke: var(--chart-axis); }
+svg[aria-label^="Marks per"] text { fill: var(--chart-text); }
 
 /* Data tables inside cards: consistent rhythm everywhere, without touching each page */
 @layer components {
@@ -69,8 +315,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--color-brand-600); 
   main table:has(thead):not(.keep-table) td:first-child { text-align: left; }
   section > div:has(> table:has(thead):not(.keep-table)) { overflow-x: visible; }
 }
-
-.scroll-thin { scrollbar-width: thin; scrollbar-color: #d4d4d8 transparent; }
 
 @media print {
   .no-print { display: none !important; }

@@ -74,7 +74,15 @@ def _ocr_space_words(image: bytes, suffix: str = ".jpg") -> dict:
         timeout=45.0,
     )
     resp.raise_for_status()
-    data = json.loads(resp.text, strict=False)
+    raw = (resp.text or "").strip()
+    if not raw:
+        raise RuntimeError("OCR.space returned an empty response.")
+    try:
+        data = json.loads(raw, strict=False)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"OCR.space returned invalid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("OCR.space returned unexpected JSON.")
     if data.get("IsErroredOnProcessing"):
         raise RuntimeError(str(data.get("ErrorMessage") or "OCR.space error"))
 
@@ -156,11 +164,20 @@ def ocr_words(image: bytes, suffix: str = ".jpg") -> dict:
         if eng == "windows":
             out = subprocess.run(
                 ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(PS_SCRIPT), path],
-                capture_output=True, text=True, timeout=90,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90,
             )
             if out.returncode != 0:
-                raise RuntimeError("Windows OCR failed: " + (out.stderr or out.stdout)[-400:])
-            data = json.loads(out.stdout, strict=False)
+                detail = (out.stderr or out.stdout or "no output").strip()
+                raise RuntimeError("Windows OCR failed: " + detail[-400:])
+            raw = (out.stdout or "").strip()
+            if not raw:
+                raise RuntimeError("Windows OCR returned empty output.")
+            try:
+                data = json.loads(raw, strict=False)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError(f"Windows OCR returned invalid JSON: {exc}") from exc
+            if not isinstance(data, dict):
+                raise RuntimeError("Windows OCR returned unexpected output.")
             if isinstance(data.get("words"), dict):
                 data["words"] = [data["words"]]
             return data
@@ -224,8 +241,8 @@ def _ink(image: bytes, suffix: str, rects: list[tuple]) -> list[float]:
             f.write(image)
         spec = ";".join(",".join(str(int(v)) for v in r) for r in rects)
         out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(INK_SCRIPT), path, spec],
-                             capture_output=True, text=True, timeout=120)
-        vals = json.loads(out.stdout or "[]", strict=False)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        vals = json.loads((out.stdout or "").strip() or "[]", strict=False)
         return [float(v) for v in (vals if isinstance(vals, list) else [vals])]
     except Exception:
         return [0.0] * len(rects)
