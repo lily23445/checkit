@@ -23,6 +23,9 @@ router = APIRouter(prefix="/api", tags=["people"])
 def list_people(q: str = "", role: str | None = None, group_id: str | None = None, limit: int = 50,
                 db: DbSession = Depends(get_db), user: User = Depends(require(*STAFF))):
     stmt = select(Person)
+    # Teachers (capturers) see only their own department; reviewers/oversight/admins keep their wider scope.
+    if user.role == "capturer" and user.department:
+        stmt = stmt.where(Person.department == user.department)
     if q:
         stmt = stmt.where(or_(Person.name.ilike(f"%{q}%"), Person.external_id.ilike(f"%{q}%")))
     if role:
@@ -84,6 +87,11 @@ def person_attendance(db: DbSession, pid: str, include_flags: bool = True, subje
 
 @router.get("/people/{pid}/attendance")
 def get_person(pid: str, db: DbSession = Depends(get_db), user: User = Depends(require(*STAFF))):
+    # A teacher may only open people in their own department.
+    if user.role == "capturer" and user.department:
+        p = db.get(Person, pid)
+        if p and p.department and p.department != user.department:
+            raise HTTPException(403, "You can only view people in your own department.")
     out = person_attendance(db, pid)
     out["devices"] = [{"device_fp": b.device_fp, "bound_at": iso(b.bound_at), "unbound_at": iso(b.unbound_at),
                        "reason": b.reason}

@@ -1,70 +1,60 @@
 {
-  "trained_at": "2026-12-18T20:18:55.736638+00:00",
-  "cases": 517,
-  "positives": 374,
+  "trained_at": "2026-12-19T02:44:00.409055+00:00",
+  "cases": 542,
+  "positives": 385,
   "label_sources": {
-    "reviewer": 2,
-    "ground_truth": 372,
-    "unlabelled_noise": 143
+    "reviewer": 0,
+    "ground_truth": 385,
+    "unlabelled_noise": 157
   },
-  "test_cases": 131,
-  "test_positives": 94,
+  "test_cases": 124,
+  "test_positives": 82,
   "model": {
-    "roc_auc": 0.99,
+    "roc_auc": 0.986,
     "avg_precision": 0.995,
-    "precision_at_k": 0.979
+    "precision_at_k": 0.976
   },
   "rules_only": {
-    "roc_auc": 0.656,
-    "avg_precision": 0.86,
-    "precision_at_k": 0.787
+    "roc_auc": 0.777,
+    "avg_precision": 0.901,
+    "precision_at_k": 0.732
   },
-  "k": 94,
+  "k": 82,
   "model_without_history": {
-    "roc_auc": 0.968,
-    "avg_precision": 0.982,
-    "precision_at_k": 0.979
+    "roc_auc": 0.966,
+    "avg_precision": 0.987,
+    "precision_at_k": 0.963
   },
   "top_features": [
     {
-      "feature": "weak_share_day",
-      "label": "weak evidence that day",
-      "importance": 0.0411
-    },
-    {
       "feature": "prior_flag_days",
       "label": "flagged on other days",
-      "importance": 0.0379
+      "importance": 0.0158
     },
     {
       "feature": "max_severity",
       "label": "severity",
-      "importance": 0.017
+      "importance": 0.0143
+    },
+    {
+      "feature": "weak_share_day",
+      "label": "weak evidence that day",
+      "importance": 0.0115
     },
     {
       "feature": "present_day",
       "label": "classes marked that day",
-      "importance": 0.0043
+      "importance": 0.0028
     },
     {
-      "feature": "gate_entries_day",
-      "label": "gate entries that day",
-      "importance": 0.0033
-    },
-    {
-      "feature": "attendance_rate",
-      "label": "overall attendance",
-      "importance": 0.002
+      "feature": "sig_ML2",
+      "label": "Session statistically unusual (Isolation Forest)",
+      "importance": 0.0003
     },
     {
       "feature": "sig_C1",
       "label": "Present in class but no campus entry",
-      "importance": 0.0012
-    },
-    {
-      "feature": "n_flags",
-      "label": "number of signals",
-      "importance": 0.0001
+      "importance": 0.0002
     }
   ]
 }
