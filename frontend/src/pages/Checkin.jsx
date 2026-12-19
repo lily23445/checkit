@@ -4,8 +4,8 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { CheckCircle2, Fingerprint, MapPin, ScanLine, WifiOff, XCircle } from 'lucide-react'
 import { api, deviceKey } from '../lib/api'
 import { confirmWithPasskey, hasBiometric, passkeySupported, registerPasskey } from '../lib/passkey'
-import { useAuth } from '../lib/auth'
-import { fmtTime } from '../lib/format'
+import { useAuth, useMode } from '../lib/auth'
+import { fmtTime, L } from '../lib/format'
 import { Button, Card, PageHeader } from '../components/ui'
 
 const QKEY = 'checkit.offlineQueue'
@@ -21,6 +21,7 @@ function getGeo(timeout = 4000) {
 
 export default function Checkin() {
   const s = useAuth()
+  const mode = useMode()
   const loc = useLocation()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -74,7 +75,7 @@ export default function Checkin() {
         const q = JSON.parse(localStorage.getItem(QKEY) || '[]')
         q.push({ code, at: new Date().toISOString() }); localStorage.setItem(QKEY, JSON.stringify(q))
         setResult({ ok: false, status: 'offline', message: 'No connection. Your scan is saved on this phone and will be sent automatically.' })
-      } else setResult({ ok: false, status: 'error', message: 'Check-in failed', reason: e.message, next_step: 'Try scanning again. If it keeps failing, show this message to your teacher.' })
+      } else setResult({ ok: false, status: 'error', message: 'Check-in failed', reason: e.message, next_step: 'Try scanning again. If it keeps failing, show this message to your ' + L(mode, 'capturer').toLowerCase() + '.' })
     } finally { setBusy(false); params.delete('c'); setParams(params, { replace: true }) }
   }
 

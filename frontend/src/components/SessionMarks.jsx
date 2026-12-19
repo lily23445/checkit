@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { fmtTime } from '../lib/format'
+import { fmtTime, L } from '../lib/format'
+import { useMode } from '../lib/auth'
 
 /**
  * Marks per minute across one class: stacked bars (accepted on campus / accepted off-network / rejected),
@@ -7,7 +8,7 @@ import { fmtTime } from '../lib/format'
  * underneath instead of stretching the axis. Colours validated (dataviz validator, light surface).
  */
 const SERIES = [
-  { key: 'ok', label: 'Marked on campus network', color: 'var(--chart-accent)' },
+  { key: 'ok', label: 'on-network', color: 'var(--chart-accent)' },
   { key: 'offnet', label: 'Marked off-network', color: 'var(--chart-warn)' },
   { key: 'rejected', label: 'Rejected attempt', color: 'var(--chart-err)' },
 ]
@@ -18,6 +19,9 @@ const kindOf = e => (e.accepted === false ? 'rejected' : e.on_campus_network ===
 const first = n => (n || '').split(' ')[0]
 
 export default function SessionMarks({ events = [], session, earlyMin = 15, graceMin = 10 }) {
+  const mode = useMode()
+  const sess = L(mode, 'session')  // "Class" / "Shift"
+  const series = SERIES.map(s => s.key === 'ok' ? { ...s, label: `Marked on ${L(mode, 'place')} network` } : s)
   const [hover, setHover] = useState(null)
   const m = useMemo(() => {
     const start = new Date(session.start_ts).getTime(), end = new Date(session.end_ts).getTime()
@@ -50,9 +54,9 @@ export default function SessionMarks({ events = [], session, earlyMin = 15, grac
   const ticks = []
   for (let t = Math.ceil(m.lo / (tickEvery * MIN)) * tickEvery * MIN; t <= m.hi; t += tickEvery * MIN) ticks.push(t)
   const guides = [
-    { t: m.start, label: 'Class starts' },
+    { t: m.start, label: `${sess} starts` },
     { t: m.late, label: `Late after ${graceMin} min` },
-    { t: m.end, label: 'Class ends' },
+    { t: m.end, label: `${sess} ends` },
   ].filter(g => g.t >= m.lo && g.t <= m.hi)
   const accepted = m.totals.ok + m.totals.offnet
 
@@ -86,7 +90,7 @@ export default function SessionMarks({ events = [], session, earlyMin = 15, grac
             const total = b.ok.length + b.offnet.length + b.rejected.length
             return (
               <g key={i}>
-                {SERIES.map(s => {
+                {series.map(s => {
                   const c = b[s.key].length
                   if (!c) return null
                   const y0 = y(acc), y1 = y(acc + c)
@@ -109,12 +113,12 @@ export default function SessionMarks({ events = [], session, earlyMin = 15, grac
         {hover && <Tip hover={hover} bin={m.bin} />}
       </div>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
-        {SERIES.map(s => <span key={s.key} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />{s.label}</span>)}
+        {series.map(s => <span key={s.key} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />{s.label}</span>)}
         <span className="text-zinc-400">Hover a bar to see who</span>
       </div>
       {m.outside.length > 0 && (
         <p className="mt-2 text-xs text-zinc-500">
-          {m.outside.length} attempt{m.outside.length > 1 ? 's' : ''} far outside class time (not drawn):{' '}
+          {m.outside.length} attempt{m.outside.length > 1 ? 's' : ''} far outside {sess.toLowerCase()} time (not drawn):{' '}
           {m.outside.slice(0, 6).map(e => `${first(e.name)} ${fmtTime(e.ts)}${e.accepted === false ? ' ✕' : ''}`).join(', ')}
           {m.outside.length > 6 ? '…' : ''}
         </p>
