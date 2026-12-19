@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BarChart3, CalendarClock, ClipboardCheck, FileClock, FileText, Inbox, LayoutDashboard, LogOut, Menu, Network, QrCode, Settings, User, Users, X } from 'lucide-react'
 import { api, setSession } from '../lib/api'
 import { useAuth, useMode } from '../lib/auth'
+import { ThemeToggle } from '../lib/theme'
 import { L } from '../lib/format'
 import { Avatar, cx } from './ui'
 import { Logo } from '../pages/Landing'
@@ -111,6 +112,7 @@ export default function Layout() {
             <div className="truncate text-sm font-medium">{s?.user?.name}</div>
             <div className="truncate text-xs text-zinc-500">{roleLabel}{s?.user?.department ? ` · ${s.user.department}` : ''}</div>
           </div>
+          <ThemeToggle />
           <button onClick={logout} title="Switch role / sign out" className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-700"><LogOut className="h-4 w-4" /></button>
         </div>
       </div>
@@ -124,7 +126,10 @@ export default function Layout() {
       {/* mobile top bar + drawer */}
       <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-zinc-200 bg-white/90 px-4 backdrop-blur lg:hidden">
         <div className="flex items-center gap-2"><Logo small /><span className="font-semibold">CheckIt</span></div>
-        <button onClick={() => setMobile(true)} className="rounded-md p-2 text-zinc-600 hover:bg-zinc-100" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <button onClick={() => setMobile(true)} className="rounded-md p-2 text-zinc-600 hover:bg-zinc-100" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+        </div>
       </header>
       {mobile && (
         <div className="fixed inset-0 z-40 lg:hidden">

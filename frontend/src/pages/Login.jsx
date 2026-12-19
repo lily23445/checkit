@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronRight, Eye, Scale, Search, Settings, UserRound, Users
 import { api, setSession } from '../lib/api'
 import { L } from '../lib/format'
 import { useModeChoice } from '../lib/mode'
+import { ThemeToggle } from '../lib/theme'
 import { Button, ErrorBox, Input, cx } from '../components/ui'
 import { AudienceSwitch, Logo } from './Landing'
 
@@ -48,6 +49,13 @@ export default function Login() {
       <aside className="relative hidden overflow-hidden bg-zinc-950 p-10 text-white lg:flex lg:flex-col">
         <div className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 rounded-full bg-brand-600/30 blur-3xl" />
         <Link to="/" className="relative flex items-center gap-2"><Logo /><span className="text-lg font-semibold">CheckIt</span></Link>
+        <div className="relative flex flex-1 flex-col items-center justify-center py-10 text-center">
+          <img src="/logo.png" alt="" className="h-64 w-64 object-contain drop-shadow-[0_0_40px_rgba(34,211,238,0.2)]" />
+          <div className="mt-2 max-w-sm">
+            <p className="text-xl font-semibold text-cyan-600">Attendance insights, made clear.</p>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-400">Spot unusual patterns, follow the evidence, and make confident, human-led decisions.</p>
+          </div>
+        </div>
         <div className="relative mt-auto">
           <h2 className="text-3xl leading-tight font-semibold tracking-tight">Every mark, cross-checked.<br />Every decision, human.</h2>
           <p className="mt-4 max-w-sm text-zinc-400">{users.data?.tenant ? <>This demo of <span className="text-white">{users.data.tenant.name}</span> holds {users.data.subject_count} {L(mode, 'subjects').toLowerCase()} and their recent attendance, with planted proxy cases.</> : 'This demo holds recent attendance data with planted proxy cases.'} Pick a role to see the product from that person's side.</p>
@@ -58,7 +66,10 @@ export default function Login() {
       <main className="flex flex-col bg-white px-5 py-8 sm:px-10">
         <div className="mb-10 flex items-center justify-between gap-3">
           <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900"><ArrowLeft className="h-4 w-4" />Back</Link>
-          <AudienceSwitch mode={mode} />
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <AudienceSwitch mode={mode} />
+          </div>
         </div>
 
         <div className="mx-auto w-full max-w-xl">

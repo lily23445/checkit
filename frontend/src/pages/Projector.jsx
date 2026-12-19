@@ -30,7 +30,7 @@ export default function Projector() {
         <div className="text-sm uppercase tracking-widest text-zinc-400">Scan with your phone camera to mark attendance</div>
         <div className="mt-1 text-xs text-zinc-500">Code changes every {c?.rotation_s || 20}s · screenshots expire · one phone per person</div>
       </div>
-      <div className="rounded-2xl bg-white p-5">{c ? <QRCodeSVG value={url} size={Math.min(window.innerHeight * 0.55, 520)} level="M" /> : <div className="h-80 w-80" />}</div>
+      <div className="rounded-2xl bg-[#ffffff] p-5">{c ? <QRCodeSVG value={url} size={Math.min(window.innerHeight * 0.55, 520)} level="M" /> : <div className="h-80 w-80" />}</div>
       <div className="flex items-center gap-8">
         <div className="text-center"><div className="text-5xl font-semibold tabular-nums">{c?.marked ?? 0}<span className="text-2xl text-zinc-500">/{c?.enrolled ?? 0}</span></div><div className="text-xs text-zinc-400">marked</div></div>
         <div className="h-16 w-16 rounded-full border-4 border-zinc-700 text-center text-xl font-semibold leading-[3.5rem] tabular-nums" style={{ borderTopColor: '#34d399' }}>{Math.ceil(left)}</div>

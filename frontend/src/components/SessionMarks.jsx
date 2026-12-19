@@ -7,9 +7,9 @@ import { fmtTime } from '../lib/format'
  * underneath instead of stretching the axis. Colours validated (dataviz validator, light surface).
  */
 const SERIES = [
-  { key: 'ok', label: 'Marked on campus network', color: '#4f46e5' },
-  { key: 'offnet', label: 'Marked off-network', color: '#d97706' },
-  { key: 'rejected', label: 'Rejected attempt', color: '#e11d48' },
+  { key: 'ok', label: 'Marked on campus network', color: 'var(--chart-accent)' },
+  { key: 'offnet', label: 'Marked off-network', color: 'var(--chart-warn)' },
+  { key: 'rejected', label: 'Rejected attempt', color: 'var(--chart-err)' },
 ]
 const W = 760, H = 200, M = { l: 34, r: 12, t: 22, b: 26 }
 const MIN = 60e3
@@ -69,16 +69,16 @@ export default function SessionMarks({ events = [], session, earlyMin = 15, grac
           aria-label={`Marks per ${m.bin === 1 ? 'minute' : `${m.bin} minutes`}: ${accepted} marked, ${m.totals.rejected} rejected`}>
           {[0, yMax / 2, yMax].map(v => (
             <g key={v}>
-              <line x1={M.l} x2={W - M.r} y1={y(v)} y2={y(v)} stroke="#f4f4f5" />
-              <text x={M.l - 6} y={y(v) + 3} fontSize="10" textAnchor="end" fill="#a1a1aa">{v}</text>
+              <line x1={M.l} x2={W - M.r} y1={y(v)} y2={y(v)} stroke="var(--chart-grid)" />
+              <text x={M.l - 6} y={y(v) + 3} fontSize="10" textAnchor="end" fill="var(--chart-text)">{v}</text>
             </g>
           ))}
           {guides.map(g => (
             <g key={g.label}>
-              <line x1={x(g.t)} x2={x(g.t)} y1={M.t - 6} y2={H - M.b} stroke="#a1a1aa" strokeDasharray="3 3" />
+              <line x1={x(g.t)} x2={x(g.t)} y1={M.t - 6} y2={H - M.b} stroke="var(--chart-guide)" strokeDasharray="3 3" />
               {x(g.t) > W - 110
-                ? <text x={x(g.t) - 4} y={M.t - 9} fontSize="10" textAnchor="end" fill="#71717a">{g.label}</text>
-                : <text x={x(g.t) + 4} y={M.t - 9} fontSize="10" fill="#71717a">{g.label}</text>}
+                ? <text x={x(g.t) - 4} y={M.t - 9} fontSize="10" textAnchor="end" fill="var(--chart-text)">{g.label}</text>
+                : <text x={x(g.t) + 4} y={M.t - 9} fontSize="10" fill="var(--chart-text)">{g.label}</text>}
             </g>
           ))}
           {m.bins.map((b, i) => {
@@ -103,8 +103,8 @@ export default function SessionMarks({ events = [], session, earlyMin = 15, grac
               </g>
             )
           })}
-          <line x1={M.l} x2={W - M.r} y1={H - M.b} y2={H - M.b} stroke="#d4d4d8" />
-          {ticks.map(t => <text key={t} x={x(t)} y={H - 8} fontSize="10" textAnchor="middle" fill="#a1a1aa">{fmtTime(new Date(t).toISOString())}</text>)}
+          <line x1={M.l} x2={W - M.r} y1={H - M.b} y2={H - M.b} stroke="var(--chart-axis)" />
+          {ticks.map(t => <text key={t} x={x(t)} y={H - 8} fontSize="10" textAnchor="middle" fill="var(--chart-text)">{fmtTime(new Date(t).toISOString())}</text>)}
         </svg>
         {hover && <Tip hover={hover} bin={m.bin} />}
       </div>
